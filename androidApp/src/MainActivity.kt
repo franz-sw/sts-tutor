@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import de.franzsw.ststutor.core.di.appModule
+import de.franzsw.ststutor.livetutor.di.androidLiveTutorModule
 import de.franzsw.ststutor.settings.di.androidSettingsModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
@@ -19,7 +20,7 @@ class MainActivity : ComponentActivity() {
         if (GlobalContext.getOrNull() == null) {
             startKoin {
                 androidContext(applicationContext)
-                modules(appModule, androidSettingsModule)
+                modules(appModule, androidSettingsModule, androidLiveTutorModule)
             }
         }
         setContent {

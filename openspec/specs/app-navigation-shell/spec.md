@@ -21,11 +21,11 @@ The app navigation shell SHALL create its back stack with `rememberNavBackStack(
 - **THEN** the back stack's initial key is `LiveTutorRoute` and the Live Tutor placeholder screen is visible
 
 ### Requirement: Per-feature entry builders assembled in the app shell
-Each feature SHALL expose its placeholder entry as an `EntryProviderScope<NavKey>` extension in its `presentation` package (`livetutorEntries`, `vocabularyEntries`, `settingsEntries`) receiving the `NavBackStack`, and `App.kt` SHALL assemble all three inside `entryProvider { … }` passed to `NavDisplay`. Features SHALL NOT import another feature's routes or screens; cross-feature navigation SHALL be expressed as callbacks from the app shell.
+Each feature SHALL expose its navigation entry as an `EntryProviderScope<NavKey>` extension in its `presentation` package (`livetutorEntries`, `vocabularyEntries`, `settingsEntries`) receiving the `NavBackStack`, and `App.kt` SHALL assemble all three inside `entryProvider { … }` passed to `NavDisplay`. Features SHALL NOT import another feature's routes or screens; cross-feature navigation SHALL be expressed as callbacks from the app shell.
 
 #### Scenario: Feature screens render through Navigation 3 entries
 - **WHEN** the user selects Live Tutor, Vocabulary, or Settings
-- **THEN** the corresponding feature's `EntryProviderScope` entry renders that feature's placeholder screen
+- **THEN** the corresponding feature's `EntryProviderScope` entry renders that feature's screen (Live Tutor and Vocabulary placeholders, or the Settings configuration screen)
 
 ### Requirement: Three top-level app destinations
 The app navigation shell SHALL expose exactly three top-level destinations: Live Tutor, Vocabulary, and Settings, each implemented as a `NavigationBar` item whose selected state reflects the current back-stack top key.
@@ -50,8 +50,8 @@ The app navigation shell SHALL update the active destination and displayed place
 - **THEN** that destination remains active and its screen remains displayed without error
 
 ### Requirement: Placeholder screens for each destination
-Each top-level destination (Live Tutor, Vocabulary, and Settings) SHALL render a distinct placeholder UI, defined in its feature's `presentation` package, that clearly identifies the destination while deferring live audio, vocabulary persistence, and settings storage functionality to future changes.
+Live Tutor and Vocabulary SHALL render distinct placeholder UIs, defined in their respective feature's `presentation` package, that clearly identify each destination while deferring live audio and vocabulary persistence to future changes; Settings SHALL render the functional Settings configuration screen.
 
 #### Scenario: Each destination shows distinct identifying placeholder content
 - **WHEN** the user visits Live Tutor, Vocabulary, and Settings in turn
-- **THEN** each screen renders a clear placeholder title and brief status description corresponding to that destination
+- **THEN** Live Tutor and Vocabulary render clear placeholder titles and status descriptions, and Settings renders the interactive tutor settings and credential management screen

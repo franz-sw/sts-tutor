@@ -1,0 +1,66 @@
+# speech-to-speech-provider Specification
+
+## Purpose
+
+Defines the vendor-agnostic Kotlin Multiplatform contract for real-time speech-to-speech voice sessions, tool calling, provider registry resolution, and deterministic test doubles.
+
+## Requirements
+
+### Requirement: Provider-agnostic voice provider and configuration contract
+The system SHALL define a vendor-agnostic `SpeechToSpeechProvider` contract exposing a unique `id`, a human-readable `displayName`, and a `createSession(config: VoiceSessionConfig): RealtimeVoiceSession` factory, where `VoiceSessionConfig` specifies `modelName`, `apiKey`, `systemInstructions`, `voiceId`, `audioFormat`, and `tools`.
+
+#### Scenario: Creating a session from a provider configuration
+- **WHEN** a caller invokes `createSession` on a `SpeechToSpeechProvider` with a valid `VoiceSessionConfig`
+- **THEN** the provider returns a `RealtimeVoiceSession` configured with the supplied model, credentials, instructions, voice, audio format, and tool definitions
+
+#### Scenario: Audio format specifies PCM parameters
+- **WHEN** a `VoiceSessionConfig` specifies an `AudioFormat`
+- **THEN** the configuration carries sample rate, channel count, and bit depth / encoding parameters independent of any vendor protocol
+
+### Requirement: Real-time voice session lifecycle and reactive event stream
+The system SHALL define `RealtimeVoiceSession` with lifecycle operations `connect()`, `disconnect()`, `sendAudioChunk(ByteArray)`, `submitToolResult(ToolCallResult)`, and `interrupt()`, and expose a reactive `events: Flow<VoiceSessionEvent>` stream.
+
+#### Scenario: Connecting and disconnecting a session
+- **WHEN** `connect()` is called on an idle `RealtimeVoiceSession` and later `disconnect()` is called
+- **THEN** the session emits `VoiceSessionEvent.Connected` upon connection and `VoiceSessionEvent.Disconnected` upon disconnection
+
+#### Scenario: Streaming audio and receiving assistant output
+- **WHEN** the caller sends PCM bytes via `sendAudioChunk` while connected
+- **THEN** the session forwards audio to the backing transport and emits `VoiceSessionEvent.AudioOutputChunk` events as assistant audio arrives
+
+#### Scenario: Speech activity and barge-in interruption
+- **WHEN** the user begins speaking or the caller invokes `interrupt()` while the assistant is speaking
+- **THEN** the session emits `VoiceSessionEvent.UserSpeechStarted` or updates `VoiceSessionEvent.AssistantSpeakingStateChanged`, and stops/cancels active assistant output generation
+
+#### Scenario: Session error reporting
+- **WHEN** a connection, protocol, or transport failure occurs during a session
+- **THEN** the session emits `VoiceSessionEvent.Error` with a descriptive error message and recoverable/fatal classification without crashing the caller
+
+### Requirement: Vendor-agnostic tool calling contract
+The system SHALL model `ToolDefinition` with `name`, `description`, and JSON Schema `parameters`, `ToolCallRequest` with `callId`, `name`, and `argumentsJson`, and `ToolCallResult` with `callId`, `outputJson`, and `isError`.
+
+#### Scenario: Model invokes a registered tool
+- **WHEN** the speech-to-speech session receives a tool invocation from the model
+- **THEN** it emits `VoiceSessionEvent.ToolCallRequested` containing the `ToolCallRequest`
+
+#### Scenario: Caller submits tool execution result
+- **WHEN** the caller invokes `submitToolResult(ToolCallResult)` with the matching `callId`
+- **THEN** the session delivers the tool output back to the model so the conversation can continue
+
+### Requirement: Provider registry resolution
+The system SHALL provide a `ProviderRegistry` that registers available `SpeechToSpeechProvider` implementations and resolves a provider by `providerId` without coupling domain or presentation layers to concrete vendor implementations.
+
+#### Scenario: Resolving a registered provider by ID
+- **WHEN** a caller queries `ProviderRegistry` with an existing `providerId`
+- **THEN** the registry returns the matching `SpeechToSpeechProvider` instance
+
+#### Scenario: Querying an unknown provider ID
+- **WHEN** a caller queries `ProviderRegistry` with an unregistered `providerId`
+- **THEN** the registry returns `null` (or a typed missing-provider failure on required lookup) and lists available providers via `availableProviders()`
+
+### Requirement: Deterministic fake provider for testing
+The system SHALL include a fake `SpeechToSpeechProvider` and `RealtimeVoiceSession` implementation capable of simulating connection, user/assistant speech events, audio output chunks, tool call requests, tool result submission, interruption, and errors deterministically in unit and integration tests.
+
+#### Scenario: Simulating a tool-calling flow in tests
+- **WHEN** a test triggers a simulated `ToolCallRequested` event on the fake session and calls `submitToolResult`
+- **THEN** the fake session records the submitted `ToolCallResult` and allows the test to assert lifecycle calls and emitted `VoiceSessionEvent`s
