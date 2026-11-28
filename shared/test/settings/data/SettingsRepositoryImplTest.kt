@@ -1,0 +1,121 @@
+package de.franzsw.ststutor.settings.data
+
+import de.franzsw.ststutor.settings.domain.AppSettings
+import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.SecureCredentialStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SettingsRepositoryImplTest {
+
+    private class FakeSettingsLocalDataSource : SettingsLocalDataSource {
+        private val state = MutableStateFlow(AppSettings())
+        override val settings: Flow<AppSettings> = state
+
+        override suspend fun updateTargetLanguage(language: String) {
+            state.update { it.copy(targetLanguage = language) }
+        }
+
+        override suspend fun updateUserLanguage(language: String) {
+            state.update { it.copy(userLanguage = language) }
+        }
+
+        override suspend fun updateCefrLevel(level: CefrLevel) {
+            state.update { it.copy(cefrLevel = level) }
+        }
+
+        override suspend fun updateProviderId(providerId: String) {
+            state.update { it.copy(providerId = providerId) }
+        }
+
+        override suspend fun updateModelName(modelName: String) {
+            state.update { it.copy(modelName = modelName) }
+        }
+    }
+
+    private class FakeSecureCredentialStore : SecureCredentialStore {
+        private val keys = MutableStateFlow<Map<String, String>>(emptyMap())
+
+        override suspend fun saveApiKey(providerId: String, apiKey: String) {
+            keys.update { it + (providerId to apiKey) }
+        }
+
+        override suspend fun getApiKey(providerId: String): String? = keys.value[providerId]
+
+        override suspend fun clearApiKey(providerId: String) {
+            keys.update { it - providerId }
+        }
+
+        override suspend fun hasApiKey(providerId: String): Boolean = !keys.value[providerId].isNullOrBlank()
+
+        override fun observeHasKey(providerId: String): Flow<Boolean> =
+            keys.map { !it[providerId].isNullOrBlank() }
+    }
+
+    @Test
+    fun settingsStateBecomesReadyWhenApiKeyIsSavedAndDropsWhenCleared() = runTest {
+        val localDataSource = FakeSettingsLocalDataSource()
+        val credentialStore = FakeSecureCredentialStore()
+        val repository = SettingsRepositoryImpl(localDataSource, credentialStore)
+
+        val initial = repository.settingsState.first()
+        assertFalse(initial.hasApiKey)
+        assertFalse(initial.isReadyForSession)
+
+        repository.saveApiKey(AppSettings.DEFAULT_PROVIDER_ID, "secret-key-123")
+        val afterSave = repository.settingsState.first()
+        assertTrue(afterSave.hasApiKey)
+        assertTrue(afterSave.isReadyForSession)
+
+        repository.clearApiKey(AppSettings.DEFAULT_PROVIDER_ID)
+        val afterClear = repository.settingsState.first()
+        assertFalse(afterClear.hasApiKey)
+        assertFalse(afterClear.isReadyForSession)
+    }
+
+    @Test
+    fun switchingProviderIdReactsToProviderScopedApiKey() = runTest {
+        val localDataSource = FakeSettingsLocalDataSource()
+        val credentialStore = FakeSecureCredentialStore()
+        val repository = SettingsRepositoryImpl(localDataSource, credentialStore)
+
+        repository.saveApiKey("grok_voice", "grok-key")
+        assertTrue(repository.settingsState.first().isReadyForSession)
+
+        repository.updateProviderId("other_provider")
+        val afterSwitch = repository.settingsState.first()
+        assertEquals("other_provider", afterSwitch.settings.providerId)
+        assertFalse(afterSwitch.hasApiKey)
+        assertFalse(afterSwitch.isReadyForSession)
+
+        repository.saveApiKey("other_provider", "other-key")
+        assertTrue(repository.settingsState.first().isReadyForSession)
+    }
+
+    @Test
+    fun blankUpdatesAreIgnoredAndValidUpdatesPersist() = runTest {
+        val localDataSource = FakeSettingsLocalDataSource()
+        val credentialStore = FakeSecureCredentialStore()
+        val repository = SettingsRepositoryImpl(localDataSource, credentialStore)
+
+        repository.updateTargetLanguage("   ")
+        repository.updateUserLanguage("")
+        repository.updateModelName("   ")
+        repository.updateCefrLevel(CefrLevel.C1)
+        repository.updateTargetLanguage("ja")
+
+        val state = repository.settingsState.first()
+        assertEquals("ja", state.settings.targetLanguage)
+        assertEquals(AppSettings.DEFAULT_USER_LANGUAGE, state.settings.userLanguage)
+        assertEquals(AppSettings.DEFAULT_MODEL_NAME, state.settings.modelName)
+        assertEquals(CefrLevel.C1, state.settings.cefrLevel)
+    }
+}

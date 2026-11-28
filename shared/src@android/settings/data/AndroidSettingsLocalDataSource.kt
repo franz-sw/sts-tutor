@@ -1,0 +1,82 @@
+package de.franzsw.ststutor.settings.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import de.franzsw.ststutor.settings.domain.AppSettings
+import de.franzsw.ststutor.settings.domain.CefrLevel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.appSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "app_settings",
+)
+
+class AndroidSettingsLocalDataSource(
+    context: Context,
+) : SettingsLocalDataSource {
+
+    private val dataStore = context.applicationContext.appSettingsDataStore
+
+    override val settings: Flow<AppSettings> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            AppSettings(
+                targetLanguage = prefs[KEY_TARGET_LANGUAGE] ?: AppSettings.DEFAULT_TARGET_LANGUAGE,
+                userLanguage = prefs[KEY_USER_LANGUAGE] ?: AppSettings.DEFAULT_USER_LANGUAGE,
+                cefrLevel = CefrLevel.fromCode(prefs[KEY_CEFR_LEVEL]),
+                providerId = prefs[KEY_PROVIDER_ID] ?: AppSettings.DEFAULT_PROVIDER_ID,
+                modelName = prefs[KEY_MODEL_NAME] ?: AppSettings.DEFAULT_MODEL_NAME,
+            )
+        }
+
+    override suspend fun updateTargetLanguage(language: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TARGET_LANGUAGE] = language
+        }
+    }
+
+    override suspend fun updateUserLanguage(language: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_USER_LANGUAGE] = language
+        }
+    }
+
+    override suspend fun updateCefrLevel(level: CefrLevel) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CEFR_LEVEL] = level.code
+        }
+    }
+
+    override suspend fun updateProviderId(providerId: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PROVIDER_ID] = providerId
+        }
+    }
+
+    override suspend fun updateModelName(modelName: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_MODEL_NAME] = modelName
+        }
+    }
+
+    private companion object {
+        val KEY_TARGET_LANGUAGE = stringPreferencesKey("target_language")
+        val KEY_USER_LANGUAGE = stringPreferencesKey("user_language")
+        val KEY_CEFR_LEVEL = stringPreferencesKey("cefr_level")
+        val KEY_PROVIDER_ID = stringPreferencesKey("provider_id")
+        val KEY_MODEL_NAME = stringPreferencesKey("model_name")
+    }
+}

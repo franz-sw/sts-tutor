@@ -1,0 +1,33 @@
+package de.franzsw.ststutor.settings.presentation
+
+import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.LanguageOption
+
+sealed interface SettingsAction {
+    data class SelectTargetLanguagePreset(val option: LanguageOption) : SettingsAction
+    data object SelectCustomTargetLanguage : SettingsAction
+    data class UpdateTargetLanguageDraft(val value: String) : SettingsAction
+    data object SaveCustomTargetLanguage : SettingsAction
+
+    data class SelectUserLanguagePreset(val option: LanguageOption) : SettingsAction
+    data object SelectCustomUserLanguage : SettingsAction
+    data class UpdateUserLanguageDraft(val value: String) : SettingsAction
+    data object SaveCustomUserLanguage : SettingsAction
+
+    data class SelectCefrLevel(val level: CefrLevel) : SettingsAction
+
+    data class UpdateProviderIdDraft(val value: String) : SettingsAction
+    data object SaveProviderId : SettingsAction
+
+    data class UpdateModelNameDraft(val value: String) : SettingsAction
+    data object SaveModelName : SettingsAction
+
+    data class UpdateApiKeyDraft(val value: String) : SettingsAction
+    data object ToggleApiKeyVisibility : SettingsAction
+    data object SaveApiKey : SettingsAction
+    data object RequestClearApiKey : SettingsAction
+    data object DismissClearApiKeyDialog : SettingsAction
+    data object ConfirmClearApiKey : SettingsAction
+
+    data object DismissFeedback : SettingsAction
+}
