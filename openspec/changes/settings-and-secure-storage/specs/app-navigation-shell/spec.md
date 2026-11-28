@@ -12,6 +12,6 @@ Each feature SHALL expose its navigation entry as an `EntryProviderScope<NavKey>
 ### Requirement: Placeholder screens for each destination
 Live Tutor and Vocabulary SHALL render distinct placeholder UIs, defined in their respective feature's `presentation` package, that clearly identify each destination while deferring live audio and vocabulary persistence to future changes; Settings SHALL render the functional Settings configuration screen.
 
-#### Scenario: Each destination shows its appropriate content
+#### Scenario: Each destination shows distinct identifying placeholder content
 - **WHEN** the user visits Live Tutor, Vocabulary, and Settings in turn
 - **THEN** Live Tutor and Vocabulary render clear placeholder titles and status descriptions, and Settings renders the interactive tutor settings and credential management screen
