@@ -1,0 +1,69 @@
+# Spec Delta
+
+## Purpose
+
+Manages tutor preferences (target language, user native language, CEFR level, speech-to-speech provider, and model name), non-sensitive local persistence, reactive session-readiness state, and the Compose Multiplatform Settings screen.
+
+## ADDED Requirements
+
+### Requirement: Tutor settings data model and defaults
+The system SHALL define a platform-agnostic `AppSettings` model containing `targetLanguage`, `userLanguage`, `cefrLevel` (`A1`, `A2`, `B1`, `B2`, `C1`, `C2`), `providerId`, and `modelName`, with defaults of `B1` for `cefrLevel`, `grok_voice` for `providerId`, and `grok-voice-3.0` for `modelName`.
+
+#### Scenario: Initial settings use safe defaults
+- **WHEN** the application starts with no previously saved preferences
+- **THEN** the active settings report `cefrLevel` as `B1`, `providerId` as `grok_voice`, and `modelName` as `grok-voice-3.0`
+
+### Requirement: Target and user language configuration with preset and custom ISO support
+The system SHALL allow users to select both `targetLanguage` (language being learned) and `userLanguage` (native/interface language for error explanations and fallback teaching) from curated presets (including English, Hungarian, Spanish, French, and German) or by entering a custom language name or ISO code.
+
+#### Scenario: User selects preset target and user languages
+- **WHEN** the user selects Spanish as `targetLanguage` and English as `userLanguage`
+- **THEN** the settings store updates both language fields and reflects them in the Settings UI
+
+#### Scenario: User enters a custom ISO language code
+- **WHEN** the user enters a custom non-empty language code (such as `ja` or `pt-BR`) for `targetLanguage`
+- **THEN** the system accepts and persists the custom value as `targetLanguage`
+
+#### Scenario: Blank language value is rejected
+- **WHEN** the user attempts to save a blank `targetLanguage` or `userLanguage`
+- **THEN** the system displays validation feedback and does not persist the invalid blank value
+
+### Requirement: CEFR level, provider, and model configuration
+The system SHALL allow users to select any CEFR level from `A1` through `C2`, select a speech-to-speech `providerId`, and edit the `modelName` string stored in app settings.
+
+#### Scenario: User updates CEFR level and model name
+- **WHEN** the user changes `cefrLevel` to `B2` and edits `modelName` to a non-empty model identifier
+- **THEN** the updated `cefrLevel` and `modelName` are persisted and emitted to observers
+
+#### Scenario: Blank model name is rejected
+- **WHEN** the user attempts to save an empty or whitespace-only `modelName`
+- **THEN** the system displays validation feedback and retains the previous valid `modelName`
+
+### Requirement: Non-sensitive settings persistence across restarts
+The system SHALL persist non-sensitive `AppSettings` fields locally on Android so that saved preferences survive application restarts without storing API credentials in the non-sensitive preferences store.
+
+#### Scenario: Saved preferences survive process restart
+- **WHEN** the user saves `targetLanguage`, `userLanguage`, `cefrLevel`, `providerId`, and `modelName` and restarts the application
+- **THEN** the repository emits the previously saved `AppSettings` values upon startup
+
+### Requirement: Reactive SettingsState with computed session readiness
+The system SHALL expose a reactive `Flow<SettingsState>` containing the current `AppSettings`, credential presence status for the active `providerId`, and a computed `isReadyForSession` boolean that is `true` only when `targetLanguage`, `userLanguage`, `providerId`, and `modelName` are non-blank and a non-empty API key is stored for the active `providerId`.
+
+#### Scenario: Session readiness is false without an API key
+- **WHEN** valid languages, CEFR level, provider, and model are configured but no API key is stored for `providerId`
+- **THEN** `SettingsState.isReadyForSession` is `false`
+
+#### Scenario: Session readiness becomes true once all prerequisites are met
+- **WHEN** valid languages, `providerId`, and `modelName` are set and a valid API key is saved for the active `providerId`
+- **THEN** `SettingsState.isReadyForSession` updates reactively to `true`
+
+#### Scenario: Session readiness drops to false when API key is cleared
+- **WHEN** the stored API key for the active `providerId` is cleared
+- **THEN** `SettingsState.isReadyForSession` updates reactively to `false`
+
+### Requirement: Compose Multiplatform Settings screen
+The system SHALL provide a Compose Multiplatform Settings screen wired into the Settings navigation entry, displaying controls for target language, user language, CEFR level, provider, model name, API key status/entry, session-readiness status, and inline validation or confirmation feedback.
+
+#### Scenario: Settings screen renders current configuration and readiness status
+- **WHEN** the user navigates to the Settings tab
+- **THEN** the screen displays the current `targetLanguage`, `userLanguage`, `cefrLevel`, `providerId`, `modelName`, masked API key status, and whether the app is ready for a live session
