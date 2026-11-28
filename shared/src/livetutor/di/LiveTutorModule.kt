@@ -1,11 +1,22 @@
 package de.franzsw.ststutor.livetutor.di
 
+import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.ProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.websocket.WebSockets
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val livetutorModule = module {
+    single<HttpClient> {
+        HttpClient(get<HttpClientEngine>()) {
+            install(WebSockets)
+        }
+    }
+    single { GrokVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
     single<ProviderRegistry> {
         DefaultProviderRegistry(providers = getAll<SpeechToSpeechProvider>())
     }

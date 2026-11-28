@@ -17,6 +17,7 @@ dependencies:
   - $libs.kotlinx.serialization.core
   - $libs.kotlinx.datetime
   - $libs.ktor.client.core
+  - $libs.ktor.client.websockets
   - $libs.navigation3.ui
   - $libs.koin.core
   - $libs.koin.compose
@@ -25,11 +26,13 @@ dependencies:
 
 test-dependencies:
   - $libs.kotlinx.coroutines.test
+  - $libs.ktor.client.mock
 
 dependencies@android:
   - $compose.uiTooling
   - $libs.androidx.activity.compose
   - $libs.androidx.datastore.preferences
+  - $libs.ktor.client.okhttp
 
 settings:
   kotlin:

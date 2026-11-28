@@ -1,0 +1,160 @@
+package de.franzsw.ststutor.livetutor.data
+
+import de.franzsw.ststutor.livetutor.domain.AudioFormat
+import de.franzsw.ststutor.livetutor.domain.ToolDefinition
+import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+
+class GrokRealtimeProtocolTest {
+
+    @Test
+    fun serializesSessionUpdateWithInstructionsPcm16ServerVadAndTools() {
+        val toolSchema: JsonObject = buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                putJsonObject("word") {
+                    put("type", "string")
+                }
+            }
+        }
+        val config = VoiceSessionConfig(
+            modelName = "grok-voice-3.0",
+            apiKey = "xai-test-key",
+            systemInstructions = "You are a Spanish tutor at B1 level.",
+            voiceId = "ara",
+            audioFormat = AudioFormat(),
+            tools = listOf(
+                ToolDefinition(
+                    name = "save_vocabulary",
+                    description = "Save an unknown word",
+                    parameters = toolSchema,
+                ),
+            ),
+        )
+
+        val encoded = grokJson.encodeToString(config.toGrokSessionUpdateEvent())
+        val json = grokJson.parseToJsonElement(encoded).jsonObject
+
+        assertEquals("session.update", json["type"]?.jsonPrimitive?.content)
+        val session = json["session"]!!.jsonObject
+        assertEquals("You are a Spanish tutor at B1 level.", session["instructions"]?.jsonPrimitive?.content)
+        assertEquals("ara", session["voice"]?.jsonPrimitive?.content)
+        assertEquals("pcm16", session["input_audio_format"]?.jsonPrimitive?.content)
+        assertEquals("pcm16", session["output_audio_format"]?.jsonPrimitive?.content)
+        assertEquals("server_vad", session["turn_detection"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
+
+        val tools = session["tools"]!!.jsonArray
+        assertEquals(1, tools.size)
+        val firstTool = tools[0].jsonObject
+        assertEquals("function", firstTool["type"]?.jsonPrimitive?.content)
+        assertEquals("save_vocabulary", firstTool["name"]?.jsonPrimitive?.content)
+        assertEquals("Save an unknown word", firstTool["description"]?.jsonPrimitive?.content)
+        assertEquals(toolSchema, firstTool["parameters"]?.jsonObject)
+    }
+
+    @Test
+    fun omitsVoiceFieldWhenVoiceIdIsNullOrBlank() {
+        val config = VoiceSessionConfig(
+            modelName = "grok-voice-3.0",
+            apiKey = "xai-test-key",
+            systemInstructions = "Tutor",
+            voiceId = "   ",
+        )
+
+        val encoded = grokJson.encodeToString(config.toGrokSessionUpdateEvent())
+        val session = grokJson.parseToJsonElement(encoded).jsonObject["session"]!!.jsonObject
+
+        assertFalse(session.containsKey("voice"))
+    }
+
+    @Test
+    fun serializesInputAudioBufferAppend() {
+        val event = GrokInputAudioBufferAppendEvent(audio = "AQIDBA==")
+        val json = grokJson.parseToJsonElement(grokJson.encodeToString(event)).jsonObject
+
+        assertEquals("input_audio_buffer.append", json["type"]?.jsonPrimitive?.content)
+        assertEquals("AQIDBA==", json["audio"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun serializesFunctionCallOutputAndResponseCreate() {
+        val itemCreate = GrokConversationItemCreateEvent(
+            item = GrokFunctionCallOutputItem(
+                callId = "call_123",
+                output = """{"saved":true}""",
+            ),
+        )
+        val itemJson = grokJson.parseToJsonElement(grokJson.encodeToString(itemCreate)).jsonObject
+        assertEquals("conversation.item.create", itemJson["type"]?.jsonPrimitive?.content)
+        val item = itemJson["item"]!!.jsonObject
+        assertEquals("function_call_output", item["type"]?.jsonPrimitive?.content)
+        assertEquals("call_123", item["call_id"]?.jsonPrimitive?.content)
+        assertEquals("""{"saved":true}""", item["output"]?.jsonPrimitive?.content)
+
+        val responseCreate = GrokResponseCreateEvent()
+        val responseJson = grokJson.parseToJsonElement(grokJson.encodeToString(responseCreate)).jsonObject
+        assertEquals("response.create", responseJson["type"]?.jsonPrimitive?.content)
+
+        val responseCancel = GrokResponseCancelEvent()
+        val cancelJson = grokJson.parseToJsonElement(grokJson.encodeToString(responseCancel)).jsonObject
+        assertEquals("response.cancel", cancelJson["type"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun parsesAudioDeltaAndAliasEvents() {
+        val outputAudioDelta = """{"type":"response.output_audio.delta","delta":"AAAA","response_id":"resp_1","extra_field":42}"""
+        val parsed1 = assertIs<GrokServerEvent.AudioDelta>(parseGrokServerEvent(outputAudioDelta))
+        assertEquals("AAAA", parsed1.deltaBase64)
+        assertEquals("resp_1", parsed1.responseId)
+
+        val audioDeltaAlias = """{"type":"response.audio.delta","delta":"BBBB"}"""
+        val parsed2 = assertIs<GrokServerEvent.AudioDelta>(parseGrokServerEvent(audioDeltaAlias))
+        assertEquals("BBBB", parsed2.deltaBase64)
+
+        assertIs<GrokServerEvent.AudioDone>(parseGrokServerEvent("""{"type":"response.output_audio.done"}"""))
+        assertIs<GrokServerEvent.AudioDone>(parseGrokServerEvent("""{"type":"response.audio.done"}"""))
+        assertIs<GrokServerEvent.ResponseDone>(parseGrokServerEvent("""{"type":"response.done"}"""))
+    }
+
+    @Test
+    fun parsesSpeechAndFunctionCallAndErrorEvents() {
+        assertIs<GrokServerEvent.SpeechStarted>(
+            parseGrokServerEvent("""{"type":"input_audio_buffer.speech_started","audio_start_ms":120}"""),
+        )
+        assertIs<GrokServerEvent.SpeechStopped>(
+            parseGrokServerEvent("""{"type":"input_audio_buffer.speech_stopped","audio_end_ms":950}"""),
+        )
+
+        val fnCall = assertIs<GrokServerEvent.FunctionCallDone>(
+            parseGrokServerEvent(
+                """{"type":"response.function_call_arguments.done","call_id":"call_42","name":"show_minor_error","arguments":"{\"wrong\":\"yo soy\"}"}""",
+            ),
+        )
+        assertEquals("call_42", fnCall.callId)
+        assertEquals("show_minor_error", fnCall.name)
+        assertEquals("""{"wrong":"yo soy"}""", fnCall.argumentsJson)
+
+        val errorEvent = assertIs<GrokServerEvent.Error>(
+            parseGrokServerEvent("""{"type":"error","error":{"type":"invalid_request_error","code":"invalid_api_key","message":"Bad key"}}"""),
+        )
+        assertEquals("Bad key", errorEvent.message)
+        assertEquals("invalid_api_key", errorEvent.code)
+        assertEquals("invalid_request_error", errorEvent.errorType)
+
+        val unknown = assertIs<GrokServerEvent.Unknown>(
+            parseGrokServerEvent("""{"type":"session.updated","event_id":"evt_1"}"""),
+        )
+        assertEquals("session.updated", unknown.type)
+    }
+}
