@@ -1,0 +1,412 @@
+package de.franzsw.ststutor.livetutor.domain
+
+import de.franzsw.ststutor.livetutor.fakes.FakeSpeechToSpeechProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TutorSessionControllerTest {
+
+    @Test
+    fun startFailsWhenApiKeyIsMissingWithoutStartingAudioOrProvider() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(apiKey = null),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+
+        val state = controller.uiState.value
+        assertEquals(TutorConnectionState.ERROR, state.connectionState)
+        assertContains(state.errorMessage.orEmpty(), "Missing API key")
+        assertEquals(0, audio.startCount)
+        assertEquals(0, provider.createdSessions.size)
+    }
+
+    @Test
+    fun startFailsWhenProviderIsUnavailableWithoutStartingAudio() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "other_provider")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(providerId = "grok_voice"),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+
+        val state = controller.uiState.value
+        assertEquals(TutorConnectionState.ERROR, state.connectionState)
+        assertContains(state.errorMessage.orEmpty(), "grok_voice")
+        assertEquals(0, audio.startCount)
+    }
+
+    @Test
+    fun successfulStartupConnectsSessionStartsAudioAndPassesPromptAndTools() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val vocabularyPort = FakeTutorVocabularyPort(
+            initialSessionVocabulary = TutorSessionVocabulary(
+                activeTargeting = listOf(
+                    TutorVocabularyEntry(
+                        id = "v1",
+                        term = "madrugar",
+                        explanation = "to wake up early",
+                        practiceCount = 1,
+                    ),
+                ),
+            ),
+        )
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+            vocabularyPort = vocabularyPort,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+
+        val state = controller.uiState.value
+        assertEquals(TutorConnectionState.CONNECTED, state.connectionState)
+        assertNull(state.errorMessage)
+        assertEquals(1, audio.startCount)
+        assertEquals(1, provider.createdSessions.size)
+
+        val session = provider.createdSessions.single()
+        assertTrue(session.isConnected)
+        assertEquals(3, session.config.tools.size)
+        assertContains(session.config.systemInstructions, "Target language: es")
+        assertContains(session.config.systemInstructions, "Target CEFR level: B1")
+        assertContains(session.config.systemInstructions, "madrugar (1/3)")
+    }
+
+    @Test
+    fun fullDuplexAudioAndBargeInRoutesAudioAndFlushesPlayback() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+
+        val micChunk = byteArrayOf(1, 2, 3, 4)
+        audio.emitCapturedChunk(micChunk)
+        advanceUntilIdle()
+        assertEquals(1, session.sentAudioChunks.size)
+        assertTrue(session.sentAudioChunks.single().contentEquals(micChunk))
+
+        val assistantChunk = byteArrayOf(9, 8, 7)
+        session.simulateAssistantAudio(assistantChunk)
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.isAssistantSpeaking)
+        assertEquals(1, audio.playedChunks.size)
+        assertTrue(audio.playedChunks.single().contentEquals(assistantChunk))
+
+        session.simulateUserSpeechStarted()
+        advanceUntilIdle()
+        assertEquals(1, audio.flushCount)
+        assertTrue(controller.uiState.value.isUserSpeaking)
+        assertFalse(controller.uiState.value.isAssistantSpeaking)
+
+        session.simulateUserSpeechStopped()
+        advanceUntilIdle()
+        assertFalse(controller.uiState.value.isUserSpeaking)
+    }
+
+    @Test
+    fun muteTogglingBlocksMicForwardingAndUpdatesUiState() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+
+        controller.toggleMute()
+        assertTrue(controller.uiState.value.isMuted)
+        assertTrue(audio.isMuted.value)
+
+        audio.emitCapturedChunk(byteArrayOf(1, 2))
+        advanceUntilIdle()
+        assertEquals(0, session.sentAudioChunks.size)
+
+        controller.toggleMute()
+        assertFalse(controller.uiState.value.isMuted)
+        assertFalse(audio.isMuted.value)
+
+        audio.emitCapturedChunk(byteArrayOf(3, 4))
+        advanceUntilIdle()
+        assertEquals(1, session.sentAudioChunks.size)
+    }
+
+    @Test
+    fun allThreeToolCallsUpdateStateAndSubmitResultsEndToEnd() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val vocabularyPort = FakeTutorVocabularyPort()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+            vocabularyPort = vocabularyPort,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+
+        session.simulateToolCall(
+            ToolCallRequest(
+                callId = "c1",
+                name = TutorTools.SAVE_UNKNOWN_VOCABULARY,
+                argumentsJson = """{"term":"madrugar","explanation":"to wake up early","context":"Necesito madrugar."}""",
+            ),
+        )
+        advanceUntilIdle()
+
+        session.simulateToolCall(
+            ToolCallRequest(
+                callId = "c2",
+                name = TutorTools.LOG_VOCABULARY_PRACTICE,
+                argumentsJson = """{"term":"madrugar","contextNote":"Used naturally"}""",
+            ),
+        )
+        advanceUntilIdle()
+
+        session.simulateToolCall(
+            ToolCallRequest(
+                callId = "c3",
+                name = TutorTools.REPORT_MINOR_ISSUE,
+                argumentsJson = """{"userUtterance":"la problema","correctedUtterance":"el problema","explanationInUserLanguage":"Masculine noun","category":"gender"}""",
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(3, session.submittedToolResults.size)
+        assertFalse(session.submittedToolResults[0].isError)
+        assertFalse(session.submittedToolResults[1].isError)
+        assertEquals("""{"status":"ok"}""", session.submittedToolResults[2].outputJson)
+
+        val state = controller.uiState.value
+        assertEquals(1, state.minorIssues.size)
+        assertEquals("la problema", state.minorIssues.single().userUtterance)
+        assertEquals(2, state.vocabularyNotifications.size)
+        assertEquals("Saved word: madrugar", state.vocabularyNotifications[0].message)
+        assertEquals("Practiced: madrugar (1/3)", state.vocabularyNotifications[1].message)
+    }
+
+    @Test
+    fun stopAndNonRecoverableErrorPerformCleanTeardownAndNewStartClearsPriorFeedback() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val firstSession = provider.createdSessions.single()
+
+        firstSession.simulateToolCall(
+            ToolCallRequest(
+                callId = "c-issue",
+                name = TutorTools.REPORT_MINOR_ISSUE,
+                argumentsJson = """{"userUtterance":"yo sabo","correctedUtterance":"yo sé","explanationInUserLanguage":"Irregular verb","category":"conjugation"}""",
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(1, controller.uiState.value.minorIssues.size)
+
+        firstSession.simulateError("Authentication failed", isRecoverable = false)
+        advanceUntilIdle()
+
+        assertEquals(TutorConnectionState.DISCONNECTED, controller.uiState.value.connectionState)
+        assertEquals("Authentication failed", controller.uiState.value.errorMessage)
+        assertEquals(1, firstSession.disconnectCount)
+        assertEquals(1, audio.stopCount)
+
+        // Starting a new session clears prior feedback and error message
+        controller.start()
+        advanceUntilIdle()
+
+        val secondSession = provider.createdSessions[1]
+        assertEquals(TutorConnectionState.CONNECTED, controller.uiState.value.connectionState)
+        assertNull(controller.uiState.value.errorMessage)
+        assertTrue(controller.uiState.value.minorIssues.isEmpty())
+        assertTrue(controller.uiState.value.vocabularyNotifications.isEmpty())
+
+        controller.stop()
+        advanceUntilIdle()
+        assertEquals(TutorConnectionState.DISCONNECTED, controller.uiState.value.connectionState)
+        assertEquals(1, secondSession.disconnectCount)
+        assertEquals(2, audio.stopCount)
+    }
+
+    private fun TestScope.createController(
+        testScope: kotlinx.coroutines.CoroutineScope,
+        settings: TutorSessionSettings,
+        provider: FakeSpeechToSpeechProvider,
+        audioController: FakeAudioController,
+        vocabularyPort: TutorVocabularyPort = FakeTutorVocabularyPort(),
+    ): TutorSessionController {
+        val settingsPort = object : TutorSettingsPort {
+            override suspend fun getCurrentSettings(): TutorSessionSettings = settings
+        }
+        return TutorSessionController(
+            settingsPort = settingsPort,
+            vocabularyPort = vocabularyPort,
+            providerRegistry = DefaultProviderRegistry(listOf(provider)),
+            audioController = audioController,
+            promptBuilder = TutorPromptBuilder(),
+            toolExecutor = TutorToolExecutor(
+                vocabularyPort = vocabularyPort,
+                nowEpochMs = { 10_000L },
+                idGenerator = { "id-1" },
+            ),
+            scope = kotlinx.coroutines.CoroutineScope(
+                testScope.coroutineContext + kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler),
+            ),
+        )
+    }
+
+    private fun defaultSettings(
+        providerId: String = "grok_voice",
+        apiKey: String? = "test-api-key",
+    ): TutorSessionSettings = TutorSessionSettings(
+        targetLanguage = "es",
+        userLanguage = "en",
+        cefrLevelCode = "B1",
+        providerId = providerId,
+        modelName = "grok-voice-3.0",
+        apiKey = apiKey,
+    )
+
+    private class FakeAudioController : AudioController {
+        private val _isMuted = MutableStateFlow(false)
+        override val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
+        private val _capturedChunks = MutableSharedFlow<ByteArray>(
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+        override val capturedChunks: Flow<ByteArray> = _capturedChunks.asSharedFlow()
+
+        var startCount: Int = 0
+            private set
+        var stopCount: Int = 0
+            private set
+        var flushCount: Int = 0
+            private set
+        val playedChunks = mutableListOf<ByteArray>()
+
+        override suspend fun start(format: AudioFormat) {
+            startCount++
+        }
+
+        override suspend fun stop() {
+            stopCount++
+        }
+
+        override fun setMuted(muted: Boolean) {
+            _isMuted.value = muted
+        }
+
+        override fun playAudioChunk(pcmBytes: ByteArray) {
+            playedChunks.add(pcmBytes.copyOf())
+        }
+
+        override fun flushPlayback() {
+            flushCount++
+        }
+
+        suspend fun emitCapturedChunk(pcmBytes: ByteArray) {
+            _capturedChunks.emit(pcmBytes)
+        }
+    }
+
+    private class FakeTutorVocabularyPort(
+        private val initialSessionVocabulary: TutorSessionVocabulary = TutorSessionVocabulary(),
+    ) : TutorVocabularyPort {
+        private val words = mutableMapOf<String, TutorVocabularyEntry>()
+
+        override suspend fun getSessionVocabulary(targetLanguage: String): TutorSessionVocabulary =
+            initialSessionVocabulary
+
+        override suspend fun addUnknownWord(
+            term: String,
+            targetLanguage: String,
+            userLanguage: String,
+            explanation: String,
+        ): TutorVocabularyEntry {
+            val key = term.trim().lowercase()
+            val entry = TutorVocabularyEntry(
+                id = "word-${words.size + 1}",
+                term = term.trim(),
+                explanation = explanation.trim(),
+                practiceCount = 0,
+                targetCount = 3,
+            )
+            words[key] = entry
+            return entry
+        }
+
+        override suspend fun recordPracticeByTerm(
+            term: String,
+            targetLanguage: String,
+            contextNote: String?,
+        ): TutorPracticeOutcome? {
+            val key = term.trim().lowercase()
+            val existing = words[key] ?: return null
+            val newCount = existing.practiceCount + 1
+            val updated = existing.copy(practiceCount = newCount)
+            words[key] = updated
+            return TutorPracticeOutcome(
+                term = updated.term,
+                practiceCount = newCount,
+                targetCount = updated.targetCount,
+                movedToMaintenance = newCount >= updated.targetCount,
+            )
+        }
+    }
+}

@@ -1,0 +1,279 @@
+package de.franzsw.ststutor.livetutor.domain
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class TutorSessionController(
+    private val settingsPort: TutorSettingsPort,
+    private val vocabularyPort: TutorVocabularyPort,
+    private val providerRegistry: ProviderRegistry,
+    private val audioController: AudioController,
+    private val promptBuilder: TutorPromptBuilder,
+    private val toolExecutor: TutorToolExecutor,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
+    private val _uiState = MutableStateFlow(TutorSessionUiState())
+    val uiState: StateFlow<TutorSessionUiState> = _uiState.asStateFlow()
+
+    private var currentSession: RealtimeVoiceSession? = null
+    private var sessionJob: Job? = null
+
+    suspend fun start() {
+        val currentState = _uiState.value.connectionState
+        if (currentState == TutorConnectionState.CONNECTING || currentState == TutorConnectionState.CONNECTED) {
+            return
+        }
+
+        _uiState.value = TutorSessionUiState(
+            connectionState = TutorConnectionState.CONNECTING,
+            isMuted = audioController.isMuted.value,
+        )
+
+        val settings = try {
+            settingsPort.getCurrentSettings()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    connectionState = TutorConnectionState.ERROR,
+                    errorMessage = e.message ?: "Failed to load tutor settings.",
+                )
+            }
+            return
+        }
+
+        val validationError = validateSettings(settings)
+        if (validationError != null) {
+            _uiState.update {
+                it.copy(
+                    connectionState = TutorConnectionState.ERROR,
+                    errorMessage = validationError,
+                )
+            }
+            return
+        }
+
+        val provider = providerRegistry.getProvider(settings.providerId)
+        if (provider == null) {
+            _uiState.update {
+                it.copy(
+                    connectionState = TutorConnectionState.ERROR,
+                    errorMessage = "Speech-to-speech provider '${settings.providerId}' is not available.",
+                )
+            }
+            return
+        }
+
+        val vocabulary = try {
+            vocabularyPort.getSessionVocabulary(settings.targetLanguage)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            TutorSessionVocabulary()
+        }
+
+        val instructions = promptBuilder.build(settings, vocabulary)
+        val session = provider.createSession(
+            VoiceSessionConfig(
+                modelName = settings.modelName,
+                apiKey = settings.apiKey.orEmpty(),
+                systemInstructions = instructions,
+                tools = TutorTools.definitions,
+            ),
+        )
+        currentSession = session
+
+        val job = SupervisorJob(scope.coroutineContext[Job])
+        sessionJob = job
+        val sessionScope = CoroutineScope(scope.coroutineContext + job)
+
+        sessionScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            session.events.collect { event ->
+                handleSessionEvent(
+                    event = event,
+                    session = session,
+                    settings = settings,
+                    sessionScope = sessionScope,
+                )
+            }
+        }
+
+        sessionScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            audioController.capturedChunks.collect { chunk ->
+                if (!_uiState.value.isMuted && currentSession === session) {
+                    session.sendAudioChunk(chunk)
+                }
+            }
+        }
+
+        try {
+            audioController.start()
+            session.connect()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            teardownResources(session)
+            _uiState.update {
+                it.copy(
+                    connectionState = TutorConnectionState.ERROR,
+                    isAssistantSpeaking = false,
+                    isUserSpeaking = false,
+                    errorMessage = e.message ?: "Failed to start tutoring session.",
+                )
+            }
+        }
+    }
+
+    suspend fun stop() {
+        val session = currentSession
+        teardownResources(session)
+        _uiState.update {
+            it.copy(
+                connectionState = TutorConnectionState.DISCONNECTED,
+                isAssistantSpeaking = false,
+                isUserSpeaking = false,
+            )
+        }
+    }
+
+    fun setMuted(muted: Boolean) {
+        audioController.setMuted(muted)
+        _uiState.update { it.copy(isMuted = muted) }
+    }
+
+    fun toggleMute() {
+        setMuted(!_uiState.value.isMuted)
+    }
+
+    private suspend fun handleSessionEvent(
+        event: VoiceSessionEvent,
+        session: RealtimeVoiceSession,
+        settings: TutorSessionSettings,
+        sessionScope: CoroutineScope,
+    ) {
+        if (currentSession !== session) return
+
+        when (event) {
+            is VoiceSessionEvent.Connected -> {
+                _uiState.update {
+                    it.copy(
+                        connectionState = TutorConnectionState.CONNECTED,
+                        errorMessage = null,
+                    )
+                }
+            }
+
+            is VoiceSessionEvent.Disconnected -> {
+                teardownResources(session)
+                _uiState.update {
+                    it.copy(
+                        connectionState = TutorConnectionState.DISCONNECTED,
+                        isAssistantSpeaking = false,
+                        isUserSpeaking = false,
+                    )
+                }
+            }
+
+            is VoiceSessionEvent.AudioOutputChunk -> {
+                audioController.playAudioChunk(event.pcmBytes)
+            }
+
+            is VoiceSessionEvent.UserSpeechStarted -> {
+                audioController.flushPlayback()
+                _uiState.update {
+                    it.copy(
+                        isUserSpeaking = true,
+                        isAssistantSpeaking = false,
+                    )
+                }
+            }
+
+            is VoiceSessionEvent.UserSpeechStopped -> {
+                _uiState.update {
+                    it.copy(isUserSpeaking = false)
+                }
+            }
+
+            is VoiceSessionEvent.AssistantSpeakingStateChanged -> {
+                _uiState.update {
+                    it.copy(isAssistantSpeaking = event.isSpeaking)
+                }
+            }
+
+            is VoiceSessionEvent.ToolCallRequested -> {
+                sessionScope.launch {
+                    val result = toolExecutor.execute(
+                        request = event.request,
+                        settings = settings,
+                        onMinorIssue = { issue ->
+                            _uiState.update { state ->
+                                state.copy(minorIssues = state.minorIssues + issue)
+                            }
+                        },
+                        onVocabularyActivity = { notification ->
+                            _uiState.update { state ->
+                                state.copy(vocabularyNotifications = state.vocabularyNotifications + notification)
+                            }
+                        },
+                    )
+                    if (currentSession === session) {
+                        session.submitToolResult(result)
+                    }
+                }
+            }
+
+            is VoiceSessionEvent.Error -> {
+                if (event.isRecoverable) {
+                    _uiState.update {
+                        it.copy(errorMessage = event.message)
+                    }
+                } else {
+                    teardownResources(session)
+                    _uiState.update {
+                        it.copy(
+                            connectionState = TutorConnectionState.DISCONNECTED,
+                            isAssistantSpeaking = false,
+                            isUserSpeaking = false,
+                            errorMessage = event.message,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun teardownResources(session: RealtimeVoiceSession?) {
+        if (currentSession === session) {
+            currentSession = null
+        }
+        sessionJob?.cancel()
+        sessionJob = null
+        withContext(NonCancellable) {
+            if (session != null) {
+                runCatching { session.disconnect() }
+            }
+            runCatching { audioController.stop() }
+        }
+    }
+
+    private fun validateSettings(settings: TutorSessionSettings): String? = when {
+        settings.targetLanguage.isBlank() -> "Target language is not configured."
+        settings.userLanguage.isBlank() -> "User language is not configured."
+        settings.providerId.isBlank() -> "Speech-to-speech provider is not configured."
+        settings.modelName.isBlank() -> "Model name is not configured."
+        settings.apiKey.isNullOrBlank() -> "Missing API key for provider '${settings.providerId}'."
+        else -> null
+    }
+}

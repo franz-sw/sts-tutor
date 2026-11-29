@@ -4,6 +4,9 @@ import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.ProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
+import de.franzsw.ststutor.livetutor.domain.TutorPromptBuilder
+import de.franzsw.ststutor.livetutor.domain.TutorSessionController
+import de.franzsw.ststutor.livetutor.domain.TutorToolExecutor
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.websocket.WebSockets
@@ -19,5 +22,17 @@ val livetutorModule = module {
     single { GrokVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
     single<ProviderRegistry> {
         DefaultProviderRegistry(providers = getAll<SpeechToSpeechProvider>())
+    }
+    single { TutorPromptBuilder() }
+    single { TutorToolExecutor(vocabularyPort = get()) }
+    factory {
+        TutorSessionController(
+            settingsPort = get(),
+            vocabularyPort = get(),
+            providerRegistry = get(),
+            audioController = get(),
+            promptBuilder = get(),
+            toolExecutor = get(),
+        )
     }
 }
