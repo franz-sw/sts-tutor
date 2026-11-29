@@ -18,4 +18,4 @@
 
 ## 4. Integration verification
 
-- [ ] 4.1 Run `.\kotlin.bat test` and `.\kotlin.bat check`, verify full suite and check pass; run `openspec validate --change selectable-provider-model`, verify no validation errors
+- [ ] 4.1 Run `.\kotlin.bat test` and `.\kotlin.bat check`, verify full suite and check pass; run `openspec validate selectable-provider-model`, verify no validation errors
