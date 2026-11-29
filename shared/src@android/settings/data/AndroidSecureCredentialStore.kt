@@ -20,7 +20,6 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -35,7 +34,6 @@ class AndroidSecureCredentialStore(
 ) : SecureCredentialStore {
 
     private val dataStore = context.applicationContext.secureCredentialsDataStore
-    private val secureRandom = SecureRandom()
 
     override suspend fun saveApiKey(providerId: String, apiKey: String) {
         val normalizedProvider = providerId.trim()
@@ -112,9 +110,16 @@ class AndroidSecureCredentialStore(
     }
 
     private fun encrypt(plaintext: String): String {
-        val iv = ByteArray(GCM_IV_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        // AndroidKeyStore generates the AES/GCM IV itself when
+        // randomized encryption is required (the default for keys
+        // created by getOrCreateSecretKey()). Supplying a caller-provided
+        // IV on encryption throws InvalidAlgorithmParameterException:
+        // "Caller-provided IV not permitted", so the generated IV must be
+        // read back from the initialized cipher instead.
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val iv = cipher.iv?.copyOf()
+            ?: throw IllegalStateException("AndroidKeyStore did not expose a GCM IV")
         val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
         val ivBase64 = Base64.encodeToString(iv, Base64.NO_WRAP)
         val ciphertextBase64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
