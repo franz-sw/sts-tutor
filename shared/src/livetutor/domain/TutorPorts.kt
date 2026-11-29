@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import kotlinx.coroutines.flow.Flow
+
 data class TutorSessionSettings(
     val targetLanguage: String,
     val userLanguage: String,
@@ -35,6 +37,7 @@ data class TutorPracticeOutcome(
 
 interface TutorSettingsPort {
     suspend fun getCurrentSettings(): TutorSessionSettings
+    fun observeSettings(): Flow<TutorSessionSettings>
 }
 
 interface TutorVocabularyPort {

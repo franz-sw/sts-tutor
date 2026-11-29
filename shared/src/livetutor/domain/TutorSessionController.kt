@@ -157,6 +157,12 @@ class TutorSessionController(
         setMuted(!_uiState.value.isMuted)
     }
 
+    suspend fun interruptAssistant() {
+        audioController.flushPlayback()
+        currentSession?.interrupt()
+        _uiState.update { it.copy(isAssistantSpeaking = false) }
+    }
+
     private suspend fun handleSessionEvent(
         event: VoiceSessionEvent,
         session: RealtimeVoiceSession,

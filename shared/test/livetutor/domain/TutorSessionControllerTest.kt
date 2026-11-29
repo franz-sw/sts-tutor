@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -283,6 +284,34 @@ class TutorSessionControllerTest {
         assertEquals(2, audio.stopCount)
     }
 
+    @Test
+    fun interruptAssistantFlushesPlaybackInterruptsSessionAndClearsSpeakingState() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+
+        session.simulateAssistantAudio(byteArrayOf(1, 2, 3))
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.isAssistantSpeaking)
+
+        controller.interruptAssistant()
+        advanceUntilIdle()
+
+        assertEquals(1, audio.flushCount)
+        assertEquals(1, session.interruptCount)
+        assertFalse(controller.uiState.value.isAssistantSpeaking)
+        assertEquals(TutorConnectionState.CONNECTED, controller.uiState.value.connectionState)
+    }
+
     private fun TestScope.createController(
         testScope: kotlinx.coroutines.CoroutineScope,
         settings: TutorSessionSettings,
@@ -292,6 +321,7 @@ class TutorSessionControllerTest {
     ): TutorSessionController {
         val settingsPort = object : TutorSettingsPort {
             override suspend fun getCurrentSettings(): TutorSessionSettings = settings
+            override fun observeSettings(): Flow<TutorSessionSettings> = flowOf(settings)
         }
         return TutorSessionController(
             settingsPort = settingsPort,

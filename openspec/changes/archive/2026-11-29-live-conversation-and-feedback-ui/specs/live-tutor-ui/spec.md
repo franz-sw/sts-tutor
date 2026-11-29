@@ -1,0 +1,84 @@
+# Spec Delta
+
+## Purpose
+
+Provides the Compose Multiplatform Live Tutor voice conversation screen, including session status and language/CEFR header, setup guardrail, voice activity visualization, primary voice controls, non-intrusive minor-issue feedback feed, auto-dismissing vocabulary notifications, and safe audio permission and lifecycle handling.
+
+## ADDED Requirements
+
+### Requirement: Live Tutor header displays language, CEFR level, and connection status
+The Live Tutor screen SHALL display a header showing the active target language, the user's CEFR level badge (such as `B2`), and the current session connection status.
+
+#### Scenario: Header reflects configured language, CEFR level, and connection state
+- **WHEN** the user opens the Live Tutor screen with target language `es` and CEFR level `B2` while disconnected
+- **THEN** the header displays `es` (or its display label), the `B2` CEFR badge, and a disconnected connection indicator
+
+#### Scenario: Header updates reactively after settings change
+- **WHEN** the user changes the target language or CEFR level in Settings and returns to the Live Tutor screen
+- **THEN** the Live Tutor header displays the updated target language and CEFR level
+
+### Requirement: Setup guardrail blocks session start when configuration is incomplete
+When required settings or the active provider API key are missing, the Live Tutor screen SHALL present a setup guardrail card with a primary call-to-action button that navigates directly to Settings, and SHALL disable starting a voice session.
+
+#### Scenario: API key is missing
+- **WHEN** the user views the Live Tutor screen while no API key is configured for the active provider
+- **THEN** the screen displays a setup guardrail explaining that configuration is required, disables starting a session, and shows a button to open Settings
+
+#### Scenario: Tapping the guardrail action navigates to Settings
+- **WHEN** the user taps the setup guardrail button to configure Settings
+- **THEN** the app navigates to the Settings destination
+
+### Requirement: Central voice status indicator reflects live session states
+The Live Tutor screen SHALL display a central voice status indicator with distinct visual states for `Idle`, `Connecting`, `Listening`, `User Speaking`, `Tutor Speaking`, and `Error` (with a retry action).
+
+#### Scenario: Visual states track active voice turn-taking
+- **WHEN** the session transitions through connecting, connected idle listening, user speech active, and tutor speech active
+- **THEN** the central voice status indicator updates to display `Connecting`, `Listening`, `User Speaking`, and `Tutor Speaking` respectively
+
+#### Scenario: Error state surfaces failure details and retry action
+- **WHEN** the session enters an error state with a diagnostic message
+- **THEN** the central voice status indicator displays the `Error` state with the error message and a retry control
+
+### Requirement: Primary voice session controls
+The Live Tutor screen SHALL provide controls to start or end a tutoring session, mute or unmute the microphone during an active session, and interrupt the tutor when the tutor is speaking.
+
+#### Scenario: Starting and ending a session
+- **WHEN** the user taps Start Session while ready and with microphone permission granted, and later taps End Session
+- **THEN** the session connects and transitions to active controls, and tapping End Session disconnects the session and stops audio
+
+#### Scenario: Muting and unmuting the microphone
+- **WHEN** the user toggles Mute during an active session
+- **THEN** microphone capture is muted and the button reflects the muted state until toggled again
+
+#### Scenario: Interrupting the tutor while speaking
+- **WHEN** the tutor is speaking and the user taps the Stop Speaking / Interrupt control
+- **THEN** assistant audio playback is flushed immediately and the tutor speaking state clears
+
+### Requirement: Non-intrusive minor-issue feedback feed
+When minor errors are reported during a session, the Live Tutor screen SHALL append feedback cards to a scrollable feed ordered newest-first without interrupting audio playback or blocking voice controls.
+
+#### Scenario: Minor issue card displays correction details in newest-first order
+- **WHEN** two minor issues are reported sequentially during a session
+- **THEN** the second issue appears at the top of the feedback feed, and each card shows what was said, the corrected form, the native-language explanation, an optional category tag, and a dismiss button
+
+#### Scenario: Dismissing a minor issue card removes it from the feed
+- **WHEN** the user taps the dismiss button on a minor-issue feedback card
+- **THEN** that card is removed from the visible feed without affecting the active voice session
+
+### Requirement: Auto-dismissing vocabulary activity status banner
+When vocabulary tools record a new unknown word or a practice occurrence, the Live Tutor screen SHALL show a lightweight status banner or chip (such as `"Added to vocabulary: <word>"` or `"Practiced <word> (2/3)"`) that automatically dismisses after a short delay.
+
+#### Scenario: Vocabulary activity banner appears and auto-dismisses
+- **WHEN** a vocabulary tool notification is emitted during a session
+- **THEN** the screen displays the notification banner and automatically hides it after the display timeout elapses
+
+### Requirement: Safe audio permission and lifecycle handling on Android
+Before starting a session on Android, the Live Tutor screen SHALL check and request `RECORD_AUDIO` permission if needed, surface a clear error when permission is denied, and cleanly stop any active audio session when the user navigates away from the screen or the screen is disposed.
+
+#### Scenario: Starting session requests microphone permission when denied
+- **WHEN** the user taps Start Session while `RECORD_AUDIO` permission is not granted
+- **THEN** the system prompts for `RECORD_AUDIO` permission and starts the session only if granted, or displays a permission-required message if denied
+
+#### Scenario: Navigating away stops active audio session
+- **WHEN** the user navigates from Live Tutor to Vocabulary or Settings while a session is active
+- **THEN** the active voice session and audio capture/playback are cleanly disconnected and stopped

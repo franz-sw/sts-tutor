@@ -15,6 +15,7 @@ import de.franzsw.ststutor.vocabulary.domain.TargetLanguageProvider
 import de.franzsw.ststutor.vocabulary.domain.VocabularyItem
 import de.franzsw.ststutor.vocabulary.domain.VocabularyRepository
 import de.franzsw.ststutor.vocabulary.domain.VocabularyStatus
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -46,6 +47,26 @@ val appModule = module {
                     apiKey = apiKey,
                 )
             }
+
+            override fun observeSettings(): Flow<TutorSessionSettings> =
+                settingsRepository.settingsState
+                    .map { state ->
+                        val settings = state.settings
+                        val apiKey = if (state.hasApiKey) {
+                            credentialStore.getApiKey(settings.providerId)
+                        } else {
+                            null
+                        }
+                        TutorSessionSettings(
+                            targetLanguage = settings.targetLanguage,
+                            userLanguage = settings.userLanguage,
+                            cefrLevelCode = settings.cefrLevel.code,
+                            providerId = settings.providerId,
+                            modelName = settings.modelName,
+                            apiKey = apiKey,
+                        )
+                    }
+                    .distinctUntilChanged()
         }
     }
     single<TutorVocabularyPort> {

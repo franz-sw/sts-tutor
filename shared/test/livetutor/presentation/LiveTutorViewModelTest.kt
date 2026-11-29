@@ -1,0 +1,383 @@
+package de.franzsw.ststutor.livetutor.presentation
+
+import de.franzsw.ststutor.livetutor.domain.AudioController
+import de.franzsw.ststutor.livetutor.domain.AudioFormat
+import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
+import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
+import de.franzsw.ststutor.livetutor.domain.ToolCallRequest
+import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
+import de.franzsw.ststutor.livetutor.domain.TutorPracticeOutcome
+import de.franzsw.ststutor.livetutor.domain.TutorPromptBuilder
+import de.franzsw.ststutor.livetutor.domain.TutorSessionController
+import de.franzsw.ststutor.livetutor.domain.TutorSessionSettings
+import de.franzsw.ststutor.livetutor.domain.TutorSessionVocabulary
+import de.franzsw.ststutor.livetutor.domain.TutorSettingsPort
+import de.franzsw.ststutor.livetutor.domain.TutorToolExecutor
+import de.franzsw.ststutor.livetutor.domain.TutorTools
+import de.franzsw.ststutor.livetutor.domain.TutorVocabularyEntry
+import de.franzsw.ststutor.livetutor.domain.TutorVocabularyPort
+import de.franzsw.ststutor.livetutor.fakes.FakeSpeechToSpeechProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveTutorViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun settingsReadinessAndHeaderMetadataUpdateReactively() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings(apiKey = null))
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val viewModel = createViewModel(settingsFlow, provider, audio)
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isConfigured)
+        assertEquals("es", viewModel.uiState.value.targetLanguage)
+        assertEquals("B2", viewModel.uiState.value.cefrLevelCode)
+
+        settingsFlow.value = defaultSettings(
+            targetLanguage = "fr",
+            cefrLevelCode = "C1",
+            apiKey = "secret-key",
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isConfigured)
+        assertEquals("fr", viewModel.uiState.value.targetLanguage)
+        assertEquals("C1", viewModel.uiState.value.cefrLevelCode)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun voiceVisualStateTracksTurnTakingMuteInterruptAndError() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val viewModel = createViewModel(settingsFlow, provider, audio)
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals(VoiceVisualState.Idle, viewModel.uiState.value.voiceVisualState)
+
+        viewModel.onAction(LiveTutorAction.StartSession)
+        advanceUntilIdle()
+
+        val session = provider.createdSessions.single()
+        assertEquals(TutorConnectionState.CONNECTED, viewModel.uiState.value.connectionState)
+        assertEquals(VoiceVisualState.Listening, viewModel.uiState.value.voiceVisualState)
+
+        session.simulateUserSpeechStarted()
+        advanceUntilIdle()
+        assertEquals(VoiceVisualState.UserSpeaking, viewModel.uiState.value.voiceVisualState)
+
+        session.simulateUserSpeechStopped()
+        advanceUntilIdle()
+        assertEquals(VoiceVisualState.Listening, viewModel.uiState.value.voiceVisualState)
+
+        session.simulateAssistantAudio(byteArrayOf(1, 2, 3))
+        advanceUntilIdle()
+        assertEquals(VoiceVisualState.TutorSpeaking, viewModel.uiState.value.voiceVisualState)
+
+        viewModel.onAction(LiveTutorAction.InterruptAssistant)
+        advanceUntilIdle()
+        assertEquals(2, audio.flushCount)
+        assertEquals(1, session.interruptCount)
+        assertEquals(VoiceVisualState.Listening, viewModel.uiState.value.voiceVisualState)
+
+        viewModel.onAction(LiveTutorAction.ToggleMute)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isMuted)
+
+        session.simulateError("Network failed", isRecoverable = false)
+        advanceUntilIdle()
+        assertEquals(VoiceVisualState.Error, viewModel.uiState.value.voiceVisualState)
+        assertEquals("Network failed", viewModel.uiState.value.errorMessage)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun minorIssuesDisplayNewestFirstAndSupportIndividualDismissal() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        var nextId = 0
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = provider,
+            audio = audio,
+            idGenerator = { "issue-${++nextId}" },
+        )
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        viewModel.onAction(LiveTutorAction.StartSession)
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+
+        session.simulateToolCall(
+            ToolCallRequest(
+                callId = "c1",
+                name = TutorTools.REPORT_MINOR_ISSUE,
+                argumentsJson = """{"userUtterance":"la problema","correctedUtterance":"el problema","explanationInUserLanguage":"Masculine noun","category":"gender"}""",
+            ),
+        )
+        advanceUntilIdle()
+
+        session.simulateToolCall(
+            ToolCallRequest(
+                callId = "c2",
+                name = TutorTools.REPORT_MINOR_ISSUE,
+                argumentsJson = """{"userUtterance":"yo sabo","correctedUtterance":"yo sé","explanationInUserLanguage":"Irregular verb","category":"conjugation"}""",
+            ),
+        )
+        advanceUntilIdle()
+
+        val issues = viewModel.uiState.value.visibleMinorIssues
+        assertEquals(2, issues.size)
+        assertEquals("yo sabo", issues[0].userUtterance)
+        assertEquals("la problema", issues[1].userUtterance)
+
+        viewModel.onAction(LiveTutorAction.DismissMinorIssue(issues[0].id))
+        advanceUntilIdle()
+
+        val remaining = viewModel.uiState.value.visibleMinorIssues
+        assertEquals(1, remaining.size)
+        assertEquals("la problema", remaining[0].userUtterance)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun vocabularyBannerAppearsAndAutoDismissesAfterTimeout() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        var nextId = 0
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = provider,
+            audio = audio,
+            bannerAutoDismissDelayMs = 3_500L,
+            idGenerator = { "notif-${++nextId}" },
+        )
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        runCurrent()
+
+        viewModel.onAction(LiveTutorAction.StartSession)
+        runCurrent()
+        val session = provider.createdSessions.single()
+
+        session.simulateToolCall(
+            ToolCallRequest(
+                callId = "c1",
+                name = TutorTools.SAVE_UNKNOWN_VOCABULARY,
+                argumentsJson = """{"term":"madrugar","explanation":"to wake up early"}""",
+            ),
+        )
+        runCurrent()
+
+        val banner = viewModel.uiState.value.activeVocabularyBanner
+        assertNotNull(banner)
+        assertEquals("Saved word: madrugar", banner.message)
+
+        advanceTimeBy(3_400L)
+        runCurrent()
+        assertNotNull(viewModel.uiState.value.activeVocabularyBanner)
+
+        advanceTimeBy(150L)
+        runCurrent()
+        assertNull(viewModel.uiState.value.activeVocabularyBanner)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun lifecycleCallbacksStopActiveSessionAndPermissionResultHandlesDenials() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val viewModel = createViewModel(settingsFlow, provider, audio)
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        viewModel.onAction(LiveTutorAction.AudioPermissionResult(AudioPermissionState.Denied))
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.permissionErrorMessage)
+        assertFalse(viewModel.uiState.value.isPermissionPermanentlyDenied)
+        assertEquals(0, provider.createdSessions.size)
+
+        viewModel.onAction(LiveTutorAction.AudioPermissionResult(AudioPermissionState.PermanentlyDenied))
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isPermissionPermanentlyDenied)
+
+        viewModel.onAction(LiveTutorAction.AudioPermissionResult(AudioPermissionState.Granted))
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.permissionErrorMessage)
+        assertEquals(TutorConnectionState.CONNECTED, viewModel.uiState.value.connectionState)
+
+        viewModel.onScreenDisposed()
+        advanceUntilIdle()
+        assertEquals(TutorConnectionState.DISCONNECTED, viewModel.uiState.value.connectionState)
+        assertEquals(1, audio.stopCount)
+
+        // Reconnect and verify onAppStopped() also stops the session
+        viewModel.onAction(LiveTutorAction.StartSession)
+        advanceUntilIdle()
+        assertEquals(TutorConnectionState.CONNECTED, viewModel.uiState.value.connectionState)
+
+        viewModel.onAppStopped()
+        advanceUntilIdle()
+        assertEquals(TutorConnectionState.DISCONNECTED, viewModel.uiState.value.connectionState)
+        assertEquals(2, audio.stopCount)
+
+        collectorJob.cancel()
+    }
+
+    private fun TestScope.createViewModel(
+        settingsFlow: MutableStateFlow<TutorSessionSettings>,
+        provider: FakeSpeechToSpeechProvider,
+        audio: FakeAudioController,
+        bannerAutoDismissDelayMs: Long = 3_500L,
+        idGenerator: () -> String = { "id-1" },
+    ): LiveTutorViewModel {
+        val settingsPort = object : TutorSettingsPort {
+            override suspend fun getCurrentSettings(): TutorSessionSettings = settingsFlow.value
+            override fun observeSettings(): Flow<TutorSessionSettings> = settingsFlow
+        }
+        val vocabularyPort = FakeTutorVocabularyPort()
+        val controller = TutorSessionController(
+            settingsPort = settingsPort,
+            vocabularyPort = vocabularyPort,
+            providerRegistry = DefaultProviderRegistry(listOf(provider)),
+            audioController = audio,
+            promptBuilder = TutorPromptBuilder(),
+            toolExecutor = TutorToolExecutor(
+                vocabularyPort = vocabularyPort,
+                nowEpochMs = { 10_000L },
+                idGenerator = idGenerator,
+            ),
+            scope = CoroutineScope(
+                backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler),
+            ),
+        )
+        return LiveTutorViewModel(
+            sessionController = controller,
+            settingsPort = settingsPort,
+            bannerAutoDismissDelayMs = bannerAutoDismissDelayMs,
+        )
+    }
+
+    private fun defaultSettings(
+        targetLanguage: String = "es",
+        cefrLevelCode: String = "B2",
+        apiKey: String? = "test-api-key",
+    ): TutorSessionSettings = TutorSessionSettings(
+        targetLanguage = targetLanguage,
+        userLanguage = "en",
+        cefrLevelCode = cefrLevelCode,
+        providerId = "grok_voice",
+        modelName = "grok-voice-3.0",
+        apiKey = apiKey,
+    )
+
+    private class FakeAudioController : AudioController {
+        private val _isMuted = MutableStateFlow(false)
+        override val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
+        private val _capturedChunks = MutableSharedFlow<ByteArray>(
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+        override val capturedChunks: Flow<ByteArray> = _capturedChunks.asSharedFlow()
+
+        var stopCount: Int = 0
+            private set
+        var flushCount: Int = 0
+            private set
+
+        override suspend fun start(format: AudioFormat) = Unit
+
+        override suspend fun stop() {
+            stopCount++
+        }
+
+        override fun setMuted(muted: Boolean) {
+            _isMuted.value = muted
+        }
+
+        override fun playAudioChunk(pcmBytes: ByteArray) = Unit
+
+        override fun flushPlayback() {
+            flushCount++
+        }
+    }
+
+    private class FakeTutorVocabularyPort : TutorVocabularyPort {
+        override suspend fun getSessionVocabulary(targetLanguage: String): TutorSessionVocabulary =
+            TutorSessionVocabulary()
+
+        override suspend fun addUnknownWord(
+            term: String,
+            targetLanguage: String,
+            userLanguage: String,
+            explanation: String,
+        ): TutorVocabularyEntry = TutorVocabularyEntry(
+            id = "word-1",
+            term = term,
+            explanation = explanation,
+            practiceCount = 0,
+        )
+
+        override suspend fun recordPracticeByTerm(
+            term: String,
+            targetLanguage: String,
+            contextNote: String?,
+        ): TutorPracticeOutcome? = null
+    }
+}

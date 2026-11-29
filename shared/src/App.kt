@@ -73,7 +73,10 @@ fun App() {
                     .padding(innerPadding),
                 onBack = { backStack.removeLastOrNull() },
                 entryProvider = entryProvider<NavKey> {
-                    livetutorEntries(backStack)
+                    livetutorEntries(
+                        backStack = backStack,
+                        onNavigateToSettings = { selectTopLevelRoute(backStack, SettingsRoute) },
+                    )
                     vocabularyEntries(backStack)
                     settingsEntries(backStack)
                 },

@@ -7,9 +7,11 @@ import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
 import de.franzsw.ststutor.livetutor.domain.TutorPromptBuilder
 import de.franzsw.ststutor.livetutor.domain.TutorSessionController
 import de.franzsw.ststutor.livetutor.domain.TutorToolExecutor
+import de.franzsw.ststutor.livetutor.presentation.LiveTutorViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.websocket.WebSockets
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -33,6 +35,12 @@ val livetutorModule = module {
             audioController = get(),
             promptBuilder = get(),
             toolExecutor = get(),
+        )
+    }
+    viewModel {
+        LiveTutorViewModel(
+            sessionController = get(),
+            settingsPort = get(),
         )
     }
 }

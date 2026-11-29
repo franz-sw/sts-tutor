@@ -21,11 +21,15 @@ The app navigation shell SHALL create its back stack with `rememberNavBackStack(
 - **THEN** the back stack's initial key is `LiveTutorRoute` and the Live Tutor placeholder screen is visible
 
 ### Requirement: Per-feature entry builders assembled in the app shell
-Each feature SHALL expose its navigation entry as an `EntryProviderScope<NavKey>` extension in its `presentation` package (`livetutorEntries`, `vocabularyEntries`, `settingsEntries`) receiving the `NavBackStack`, and `App.kt` SHALL assemble all three inside `entryProvider { … }` passed to `NavDisplay`. Features SHALL NOT import another feature's routes or screens; cross-feature navigation SHALL be expressed as callbacks from the app shell.
+Each feature SHALL expose its navigation entry as an `EntryProviderScope<NavKey>` extension in its `presentation` package (`livetutorEntries`, `vocabularyEntries`, `settingsEntries`) receiving the `NavBackStack` and any app-shell callbacks, and `App.kt` SHALL assemble all three inside `entryProvider { … }` passed to `NavDisplay`. Features SHALL NOT import another feature's routes or screens; cross-feature navigation SHALL be expressed as callbacks from the app shell.
 
 #### Scenario: Feature screens render through Navigation 3 entries
 - **WHEN** the user selects Live Tutor, Vocabulary, or Settings
-- **THEN** the corresponding feature's `EntryProviderScope` entry renders that feature's screen (Live Tutor placeholder, the functional Vocabulary management screen, or the Settings configuration screen)
+- **THEN** the corresponding feature's `EntryProviderScope` entry renders that feature's functional screen (Live Tutor, Vocabulary management, or Settings configuration)
+
+#### Scenario: Live Tutor navigates to Settings via app-shell callback
+- **WHEN** the Live Tutor screen invokes its `onNavigateToSettings` callback
+- **THEN** the app shell switches the active top-level destination to `SettingsRoute`
 
 ### Requirement: Three top-level app destinations
 The app navigation shell SHALL expose exactly three top-level destinations: Live Tutor, Vocabulary, and Settings, each implemented as a `NavigationBar` item whose selected state reflects the current back-stack top key.
@@ -50,8 +54,8 @@ The app navigation shell SHALL update the active destination and displayed place
 - **THEN** that destination remains active and its screen remains displayed without error
 
 ### Requirement: Placeholder screens for each destination
-Live Tutor SHALL render a distinct placeholder UI, defined in its feature's `presentation` package, that clearly identifies the destination while deferring live tutoring UI integration to a future change; Vocabulary and Settings SHALL render their functional screens.
+Live Tutor, Vocabulary, and Settings SHALL each render their functional screens defined in their respective feature's `presentation` package.
 
 #### Scenario: Each destination shows distinct identifying placeholder content
 - **WHEN** the user visits Live Tutor, Vocabulary, and Settings in turn
-- **THEN** Live Tutor renders a clear placeholder title and status description, Vocabulary renders the interactive vocabulary tracking and reinforcement screen, and Settings renders the interactive tutor settings and credential management screen
+- **THEN** Live Tutor renders the interactive voice tutoring and feedback screen, Vocabulary renders the interactive vocabulary tracking and reinforcement screen, and Settings renders the interactive tutor settings and credential management screen

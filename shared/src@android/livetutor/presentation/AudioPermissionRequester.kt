@@ -17,18 +17,18 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 
-class AudioPermissionRequester(
-    val state: AudioPermissionState,
+actual class AudioPermissionRequester(
+    actual val state: AudioPermissionState,
     private val launchRequest: () -> Unit,
 ) {
-    fun requestPermission() {
+    actual fun requestPermission() {
         launchRequest()
     }
 }
 
 @Composable
-fun rememberAudioPermissionRequester(
-    onResult: (AudioPermissionState) -> Unit = {},
+actual fun rememberAudioPermissionRequester(
+    onResult: (AudioPermissionState) -> Unit,
 ): AudioPermissionRequester {
     val context = LocalContext.current
     var hasRequestedOnce by remember { mutableStateOf(false) }
