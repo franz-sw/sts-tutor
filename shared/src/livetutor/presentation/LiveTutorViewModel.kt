@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 class LiveTutorViewModel(
     private val sessionController: TutorSessionController,
@@ -94,7 +95,7 @@ class LiveTutorViewModel(
                         activeVocabularyBanner.value = latest
                         bannerDismissJob?.cancel()
                         bannerDismissJob = viewModelScope.launch {
-                            delay(bannerAutoDismissDelayMs)
+                            delay(bannerAutoDismissDelayMs.milliseconds)
                             activeVocabularyBanner.value = null
                         }
                     }
