@@ -11,7 +11,7 @@ When starting a tutoring session, the system SHALL read the active settings, ver
 
 #### Scenario: Successful session startup when ready
 - **WHEN** a session start is requested while target language, user language, provider, model name, and a non-empty API key are configured
-- **THEN** the system transitions connection state through connecting to connected, starts audio capture/playback, and opens a voice session with the generated system instructions and tool definitions
+- **THEN** the system transitions connection state through connecting to connected, starts audio capture/playback, and opens a voice session with the generated system instructions, the target language, and tool definitions
 
 #### Scenario: Startup fails when API key is missing
 - **WHEN** a session start is requested and no API key is stored for the active provider

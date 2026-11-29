@@ -7,11 +7,11 @@ Defines the vendor-agnostic Kotlin Multiplatform contract for real-time speech-t
 ## Requirements
 
 ### Requirement: Provider-agnostic voice provider and configuration contract
-The system SHALL define a vendor-agnostic `SpeechToSpeechProvider` contract exposing a unique `id`, a human-readable `displayName`, and a `createSession(config: VoiceSessionConfig): RealtimeVoiceSession` factory, where `VoiceSessionConfig` specifies `modelName`, `apiKey`, `systemInstructions`, `voiceId`, `audioFormat`, and `tools`.
+The system SHALL define a vendor-agnostic `SpeechToSpeechProvider` contract exposing a unique `id`, a human-readable `displayName`, and a `createSession(config: VoiceSessionConfig): RealtimeVoiceSession` factory, where `VoiceSessionConfig` specifies `modelName`, `apiKey`, `systemInstructions`, `voiceId`, `language`, `audioFormat`, and `tools`.
 
 #### Scenario: Creating a session from a provider configuration
 - **WHEN** a caller invokes `createSession` on a `SpeechToSpeechProvider` with a valid `VoiceSessionConfig`
-- **THEN** the provider returns a `RealtimeVoiceSession` configured with the supplied model, credentials, instructions, voice, audio format, and tool definitions
+- **THEN** the provider returns a `RealtimeVoiceSession` configured with the supplied model, credentials, instructions, voice, target language, audio format, and tool definitions
 
 #### Scenario: Audio format specifies PCM parameters
 - **WHEN** a `VoiceSessionConfig` specifies an `AudioFormat`

@@ -90,6 +90,7 @@ class TutorSessionController(
                 modelName = settings.modelName,
                 apiKey = settings.apiKey.orEmpty(),
                 systemInstructions = instructions,
+                language = settings.targetLanguage,
                 tools = TutorTools.definitions,
             ),
         )

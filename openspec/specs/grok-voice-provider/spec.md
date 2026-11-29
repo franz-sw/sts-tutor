@@ -11,14 +11,18 @@ The Grok Voice provider SHALL expose provider ID `"grok_voice"` and a human-read
 
 #### Scenario: Resolving and creating a Grok voice session
 - **WHEN** a caller retrieves the provider with ID `"grok_voice"` from the provider registry and invokes `createSession`
-- **THEN** the provider returns a `RealtimeVoiceSession` configured with the supplied API key, model name, system instructions, voice ID, audio format, and tool definitions
+- **THEN** the provider returns a `RealtimeVoiceSession` configured with the supplied API key, model name, system instructions, voice ID, target language, audio format, and tool definitions
 
 ### Requirement: Authenticated Realtime WebSocket connection and session setup
 Upon `connect()`, the session SHALL open a WebSocket connection to `wss://api.x.ai/v1/realtime` with `Authorization: Bearer <apiKey>` and the configured model query parameter, send a `session.update` payload on open, and emit `VoiceSessionEvent.Connected`.
 
 #### Scenario: Successful connection and session configuration
 - **WHEN** `connect()` is invoked with a valid API key and configuration
-- **THEN** the session connects with bearer authorization, transmits `session.update` containing system instructions, PCM16 input/output audio format matching `AudioFormat`, server-side VAD turn detection, optional voice ID, and registered `tools`, and emits `VoiceSessionEvent.Connected`
+- **THEN** the session connects with bearer authorization, transmits `session.update` containing system instructions, PCM16 input/output audio format matching `AudioFormat`, server-side VAD turn detection, optional voice ID, `audio.input.transcription.language_hint` derived from the configured target language, and registered `tools`, and emits `VoiceSessionEvent.Connected`
+
+#### Scenario: Target language is sent as transcription hint
+- **WHEN** `connect()` is invoked with a `VoiceSessionConfig` whose `language` is `es`
+- **THEN** the `session.update` payload contains `audio.input.transcription.language_hint` with the BCP-47 expansion `es-ES` (bare `es` is not accepted by xAI and is expanded to a regional variant; explicit variants such as `es-MX` or `pt-BR` are preserved and case-normalized)
 
 #### Scenario: Authentication failure on connect
 - **WHEN** the Realtime endpoint rejects the connection with HTTP 401 or 403

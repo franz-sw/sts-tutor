@@ -72,6 +72,7 @@ class GrokRealtimeSessionTest {
         apiKey = apiKey,
         systemInstructions = "You are a helpful German tutor.",
         voiceId = "ara",
+        language = "de",
         tools = listOf(
             ToolDefinition(
                 name = "save_vocabulary",
@@ -129,6 +130,10 @@ class GrokRealtimeSessionTest {
             "You are a helpful German tutor.",
             sentJson["session"]?.jsonObject?.get("instructions")?.jsonPrimitive?.content,
         )
+        val sessionJson = sentJson["session"]!!.jsonObject
+        val languageHint = sessionJson["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!
+            .jsonObject["language_hint"]!!.jsonPrimitive.content
+        assertEquals("de", languageHint)
         assertEquals<List<VoiceSessionEvent>>(listOf(VoiceSessionEvent.Connected), collected)
 
         session.disconnect()

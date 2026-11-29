@@ -64,6 +64,91 @@ class GrokRealtimeProtocolTest {
     }
 
     @Test
+    fun serializesLanguageHintForBareCodesAndOmitsWhenBlank() {
+        // Bare Spanish must expand to a regional variant xAI accepts.
+        val spanish = grokJson.encodeToString(
+            VoiceSessionConfig(
+                modelName = "grok-voice-3.0",
+                apiKey = "xai-test-key",
+                systemInstructions = "Tutor",
+                language = "es",
+            ).toGrokSessionUpdateEvent(),
+        )
+        val spanishSession = grokJson.parseToJsonElement(spanish).jsonObject["session"]!!.jsonObject
+        val spanishHint = spanishSession["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!
+            .jsonObject["language_hint"]!!.jsonPrimitive.content
+        assertEquals("es-ES", spanishHint)
+
+        // Bare German passes through as-is.
+        val german = grokJson.encodeToString(
+            VoiceSessionConfig(
+                modelName = "grok-voice-3.0",
+                apiKey = "xai-test-key",
+                systemInstructions = "Tutor",
+                language = "de",
+            ).toGrokSessionUpdateEvent(),
+        )
+        val germanSession = grokJson.parseToJsonElement(german).jsonObject["session"]!!.jsonObject
+        val germanHint = germanSession["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!
+            .jsonObject["language_hint"]!!.jsonPrimitive.content
+        assertEquals("de", germanHint)
+
+        // Explicit regional variant is preserved and case-normalized.
+        val brazilian = grokJson.encodeToString(
+            VoiceSessionConfig(
+                modelName = "grok-voice-3.0",
+                apiKey = "xai-test-key",
+                systemInstructions = "Tutor",
+                language = "pt_br",
+            ).toGrokSessionUpdateEvent(),
+        )
+        val brazilianSession = grokJson.parseToJsonElement(brazilian).jsonObject["session"]!!.jsonObject
+        val brazilianHint = brazilianSession["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!
+            .jsonObject["language_hint"]!!.jsonPrimitive.content
+        assertEquals("pt-BR", brazilianHint)
+
+        // Blank language omits the audio object entirely (server auto-detects).
+        val blank = grokJson.encodeToString(
+            VoiceSessionConfig(
+                modelName = "grok-voice-3.0",
+                apiKey = "xai-test-key",
+                systemInstructions = "Tutor",
+                language = "   ",
+            ).toGrokSessionUpdateEvent(),
+        )
+        val blankSession = grokJson.parseToJsonElement(blank).jsonObject["session"]!!.jsonObject
+        assertFalse(blankSession.containsKey("audio"))
+
+        // Null language also omits.
+        val nullLang = grokJson.encodeToString(
+            VoiceSessionConfig(
+                modelName = "grok-voice-3.0",
+                apiKey = "xai-test-key",
+                systemInstructions = "Tutor",
+            ).toGrokSessionUpdateEvent(),
+        )
+        assertFalse(grokJson.parseToJsonElement(nullLang).jsonObject["session"]!!.jsonObject.containsKey("audio"))
+    }
+
+    @Test
+    fun toGrokLanguageHintNormalizesCodesAndNames() {
+        assertEquals("es-ES", "es".toGrokLanguageHint())
+        assertEquals("es-ES", "ES".toGrokLanguageHint())
+        assertEquals("es-ES", "Spanish".toGrokLanguageHint())
+        assertEquals("es-MX", "es-mx".toGrokLanguageHint())
+        assertEquals("pt-PT", "pt".toGrokLanguageHint())
+        assertEquals("pt-BR", "PT-br".toGrokLanguageHint())
+        assertEquals("ar-EG", "ar".toGrokLanguageHint())
+        assertEquals("de", "DE".toGrokLanguageHint())
+        assertEquals("de", "German".toGrokLanguageHint())
+        assertEquals("hu", "hu".toGrokLanguageHint())
+        assertEquals("ja", "ja".toGrokLanguageHint())
+        assertEquals(null, null.toGrokLanguageHint())
+        assertEquals(null, "   ".toGrokLanguageHint())
+        assertEquals(null, "Not A Language At All".toGrokLanguageHint())
+    }
+
+    @Test
     fun omitsVoiceFieldWhenVoiceIdIsNullOrBlank() {
         val config = VoiceSessionConfig(
             modelName = "grok-voice-3.0",

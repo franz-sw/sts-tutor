@@ -36,6 +36,23 @@ internal data class GrokSessionConfig(
     @SerialName("turn_detection")
     val turnDetection: GrokTurnDetection = GrokTurnDetection(),
     val tools: List<GrokToolDefinition> = emptyList(),
+    val audio: GrokAudioConfig? = null,
+)
+
+@Serializable
+internal data class GrokAudioConfig(
+    val input: GrokAudioInputConfig? = null,
+)
+
+@Serializable
+internal data class GrokAudioInputConfig(
+    val transcription: GrokTranscriptionConfig? = null,
+)
+
+@Serializable
+internal data class GrokTranscriptionConfig(
+    @SerialName("language_hint")
+    val languageHint: String? = null,
 )
 
 @Serializable
@@ -215,8 +232,85 @@ internal fun VoiceSessionConfig.toGrokSessionUpdateEvent(): GrokSessionUpdateEve
             outputAudioFormat = audioFormat.toGrokFormatString(),
             turnDetection = GrokTurnDetection(type = "server_vad"),
             tools = tools.map { it.toGrokToolDefinition() },
+            audio = toGrokAudioConfig(),
         ),
     )
+
+private fun VoiceSessionConfig.toGrokAudioConfig(): GrokAudioConfig? {
+    val hint = language.toGrokLanguageHint() ?: return null
+    return GrokAudioConfig(
+        input = GrokAudioInputConfig(
+            transcription = GrokTranscriptionConfig(languageHint = hint),
+        ),
+    )
+}
+
+/**
+ * Maps the tutor target language to the BCP-47 tag xAI expects for
+ * `audio.input.transcription.language_hint` (see
+ * https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech#language-hint).
+ *
+ * Returns `null` for blank / unrecognizable values so the server falls back to
+ * automatic language detection instead of failing on a bad tag.
+ *
+ * - Bare codes that xAI only accepts with a region variant are expanded:
+ *   `es` -> `es-ES`, `pt` -> `pt-PT`, `ar` -> `ar-EG`.
+ * - Already-tagged values (`es-MX`, `pt-BR`, …) are preserved, case-normalized
+ *   to `language-REGION` and with `_` accepted as a separator.
+ * - English display names (settings UI accepts "name or ISO code") are mapped
+ *   to codes. Any other 2-3 letter code is passed through lowercased
+ *   (e.g. `hu`, even though xAI doesn't list it — unrecognized codes are
+ *   silently ignored server-side, so this is safe and future-proof).
+ */
+internal fun String?.toGrokLanguageHint(): String? {
+    val raw = this?.trim()?.replace('_', '-')?.takeIf { it.isNotEmpty() } ?: return null
+
+    if (raw.contains('-')) {
+        val parts = raw.split('-').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size < 2 || parts.any { part -> part.any { !it.isLetterOrDigit() } }) {
+            return null
+        }
+        val normalized = buildString {
+            append(parts[0].lowercase())
+            parts.drop(1).forEach { part ->
+                append('-')
+                append(part.uppercase())
+            }
+        }
+        return normalized
+    }
+
+    val lower = raw.lowercase()
+    if (lower.any { !it.isLetter() }) return null
+
+    // English language names accepted by the settings UI -> BCP-47.
+    when (lower) {
+        "english" -> return "en"
+        "hungarian" -> return "hu"
+        "spanish" -> return "es-ES"
+        "french" -> return "fr"
+        "german" -> return "de"
+        "japanese" -> return "ja"
+        "portuguese" -> return "pt-PT"
+        "arabic" -> return "ar-EG"
+        "bengali" -> return "bn"
+        "chinese", "mandarin" -> return "zh"
+        "hindi" -> return "hi"
+        "indonesian" -> return "id"
+        "italian" -> return "it"
+        "korean" -> return "ko"
+        "russian" -> return "ru"
+        "turkish" -> return "tr"
+        "vietnamese" -> return "vi"
+    }
+
+    return when (lower) {
+        "es" -> "es-ES"
+        "pt" -> "pt-PT"
+        "ar" -> "ar-EG"
+        else -> if (lower.length in 2..3) lower else null
+    }
+}
 
 internal fun AudioFormat.toGrokFormatString(): String = when (encoding) {
     PcmEncoding.PCM_16BIT -> "pcm16"

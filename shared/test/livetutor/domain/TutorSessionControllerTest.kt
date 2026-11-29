@@ -101,6 +101,7 @@ class TutorSessionControllerTest {
         val session = provider.createdSessions.single()
         assertTrue(session.isConnected)
         assertEquals(3, session.config.tools.size)
+        assertEquals("es", session.config.language)
         assertContains(session.config.systemInstructions, "Target language: es")
         assertContains(session.config.systemInstructions, "Target CEFR level: B1")
         assertContains(session.config.systemInstructions, "madrugar (1/3)")
