@@ -56,3 +56,8 @@ interface TutorVocabularyPort {
         contextNote: String? = null,
     ): TutorPracticeOutcome?
 }
+
+interface TutorUsagePort {
+    fun observeDailyUsageSeconds(modelName: String): Flow<Long>
+    suspend fun addUsage(modelName: String, seconds: Long)
+}

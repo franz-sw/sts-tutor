@@ -2,6 +2,7 @@ package de.franzsw.ststutor.settings.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.LanguagePresets
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val providerCatalog: ProviderCatalog,
+    private val usageRepository: UsageRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -84,6 +86,16 @@ class SettingsViewModel(
                         },
                         isLoading = false,
                     )
+                }
+            }
+        }
+
+        usageRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeUsage().collect { usage ->
+                    _uiState.update { current ->
+                        current.copy(usageByModel = usage)
+                    }
                 }
             }
         }

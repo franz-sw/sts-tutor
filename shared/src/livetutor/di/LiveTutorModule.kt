@@ -35,12 +35,14 @@ val livetutorModule = module {
             audioController = get(),
             promptBuilder = get(),
             toolExecutor = get(),
+            usagePort = get(),
         )
     }
     viewModel {
         LiveTutorViewModel(
             sessionController = get(),
             settingsPort = get(),
+            usagePort = get(),
         )
     }
 }

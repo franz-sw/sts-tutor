@@ -17,6 +17,8 @@ data class LiveTutorUiState(
     val targetLanguage: String = "",
     val userLanguage: String = "",
     val cefrLevelCode: String = "",
+    val modelName: String = "",
+    val dailyUsageSeconds: Long = 0L,
     val isConfigured: Boolean = false,
     val connectionState: TutorConnectionState = TutorConnectionState.DISCONNECTED,
     val voiceVisualState: VoiceVisualState = VoiceVisualState.Idle,

@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.settings.presentation
 
+import de.franzsw.ststutor.core.usage.domain.ModelUsage
+import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguagePresets
@@ -309,5 +311,34 @@ class SettingsViewModelTest {
         assertEquals("grok_voice", state.providerId)
         assertEquals("grok-voice-3.0", state.modelName)
         assertNotNull(state.statusMessage)
+    }
+
+    @Test
+    fun usageByModelIsObservedAndExposedInUiState() = runTest {
+        val repository = FakeSettingsRepository()
+        val usageFlow = MutableStateFlow(
+            listOf(
+                ModelUsage(
+                    modelName = "grok-voice-3.0",
+                    dailySeconds = 60L,
+                    monthlySeconds = 300L,
+                    totalSeconds = 900L,
+                ),
+            ),
+        )
+        val usageRepository = object : UsageRepository {
+            override fun observeUsage(): Flow<List<ModelUsage>> = usageFlow
+            override suspend fun addUsage(modelName: String, seconds: Long) = Unit
+        }
+        val viewModel = SettingsViewModel(
+            settingsRepository = repository,
+            providerCatalog = FakeProviderCatalog(),
+            usageRepository = usageRepository,
+        )
+
+        assertEquals(1, viewModel.uiState.value.usageByModel.size)
+        assertEquals(60L, viewModel.uiState.value.usageByModel.single().dailySeconds)
+        assertEquals(300L, viewModel.uiState.value.usageByModel.single().monthlySeconds)
+        assertEquals(900L, viewModel.uiState.value.usageByModel.single().totalSeconds)
     }
 }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 class TutorSessionController(
     private val settingsPort: TutorSettingsPort,
@@ -21,6 +23,8 @@ class TutorSessionController(
     private val audioController: AudioController,
     private val promptBuilder: TutorPromptBuilder,
     private val toolExecutor: TutorToolExecutor,
+    private val usagePort: TutorUsagePort? = null,
+    private val nowProvider: () -> Instant = { Clock.System.now() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val _uiState = MutableStateFlow(TutorSessionUiState())
@@ -28,6 +32,8 @@ class TutorSessionController(
 
     private var currentSession: RealtimeVoiceSession? = null
     private var sessionJob: Job? = null
+    private var connectedAt: Instant? = null
+    private var activeSessionModel: String? = null
 
     suspend fun start() {
         val currentState = _uiState.value.connectionState
@@ -95,6 +101,8 @@ class TutorSessionController(
             ),
         )
         currentSession = session
+        activeSessionModel = settings.modelName
+        connectedAt = null
 
         val job = SupervisorJob(scope.coroutineContext[Job])
         sessionJob = job
@@ -174,6 +182,9 @@ class TutorSessionController(
 
         when (event) {
             is VoiceSessionEvent.Connected -> {
+                if (connectedAt == null) {
+                    connectedAt = nowProvider()
+                }
                 _uiState.update {
                     it.copy(
                         connectionState = TutorConnectionState.CONNECTED,
@@ -262,12 +273,24 @@ class TutorSessionController(
     }
 
     private suspend fun teardownResources(session: RealtimeVoiceSession?) {
+        val startedAt = if (currentSession === session || session == null) connectedAt else null
+        val model = if (currentSession === session || session == null) activeSessionModel else null
+        if (currentSession === session || session == null) {
+            connectedAt = null
+            activeSessionModel = null
+        }
         if (currentSession === session) {
             currentSession = null
         }
         sessionJob?.cancel()
         sessionJob = null
         withContext(NonCancellable) {
+            if (startedAt != null && !model.isNullOrBlank()) {
+                val elapsedSeconds = (nowProvider() - startedAt).inWholeSeconds
+                if (elapsedSeconds > 0L) {
+                    runCatching { usagePort?.addUsage(model, elapsedSeconds) }
+                }
+            }
             if (session != null) {
                 runCatching { session.disconnect() }
             }

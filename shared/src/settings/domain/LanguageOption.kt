@@ -9,8 +9,6 @@ object LanguagePresets {
     val all: List<LanguageOption> = listOf(
         LanguageOption(code = "en", displayName = "English"),
         LanguageOption(code = "hu", displayName = "Hungarian"),
-        LanguageOption(code = "es", displayName = "Spanish"),
-        LanguageOption(code = "fr", displayName = "French"),
         LanguageOption(code = "de", displayName = "German"),
     )
 

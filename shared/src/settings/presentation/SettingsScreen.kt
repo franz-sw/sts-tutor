@@ -39,8 +39,10 @@ import de.franzsw.ststutor.core.presentation.design_system.components.DefaultLoa
 import de.franzsw.ststutor.core.presentation.design_system.components.ErrorCard
 import de.franzsw.ststutor.core.presentation.design_system.components.HintCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
+import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
 import de.franzsw.ststutor.core.presentation.design_system.theme.AppTheme
 import de.franzsw.ststutor.core.presentation.navigation.SettingsRoute
+import de.franzsw.ststutor.core.usage.domain.ModelUsage
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguageOption
 import de.franzsw.ststutor.settings.domain.LanguagePresets
@@ -289,6 +291,8 @@ fun SettingsScreen(
             }
         }
 
+        UsageSummaryCard(usageByModel = state.usageByModel)
+
         Spacer(modifier = Modifier.height(16.dp))
     }
 
@@ -411,6 +415,85 @@ private fun LanguageSelectorCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun UsageSummaryCard(
+    usageByModel: List<ModelUsage>,
+    modifier: Modifier = Modifier,
+) {
+    CustomElevatedCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Usage",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Connected voice session time tracked per model.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (usageByModel.isEmpty()) {
+                Text(
+                    text = "No usage recorded yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                usageByModel.forEach { usage ->
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = usage.modelName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            UsageMetricColumn(
+                                label = "Today",
+                                value = formatUsageDuration(usage.dailySeconds),
+                            )
+                            UsageMetricColumn(
+                                label = "This month",
+                                value = formatUsageDuration(usage.monthlySeconds),
+                            )
+                            UsageMetricColumn(
+                                label = "Total",
+                                value = formatUsageDuration(usage.totalSeconds),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageMetricColumn(
+    label: String,
+    value: String,
+) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 

@@ -55,6 +55,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import de.franzsw.ststutor.core.presentation.design_system.components.CustomElevatedCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
+import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
 import de.franzsw.ststutor.core.presentation.navigation.LiveTutorRoute
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.MinorIssueFeedback
@@ -120,11 +121,14 @@ fun LiveTutorScreen(
     onNavigateToSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+    Box(
+        modifier = modifier.fillMaxSize(),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+        ) {
         Spacer(modifier = Modifier.height(16.dp))
 
         LiveTutorHeader(state = state)
@@ -192,7 +196,7 @@ fun LiveTutorScreen(
                     .weight(1f)
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                contentPadding = PaddingValues(bottom = 56.dp),
             ) {
                 items(
                     items = state.visibleMinorIssues,
@@ -205,6 +209,44 @@ fun LiveTutorScreen(
                 }
             }
         }
+        }
+
+        DailyUsageChip(
+            modelName = state.modelName,
+            dailyUsageSeconds = state.dailyUsageSeconds,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun DailyUsageChip(
+    modelName: String,
+    dailyUsageSeconds: Long,
+    modifier: Modifier = Modifier,
+) {
+    val durationText = formatUsageDuration(dailyUsageSeconds)
+    val label = if (modelName.isNotBlank()) {
+        "Today ($modelName): $durationText"
+    } else {
+        "Today: $durationText"
+    }
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 

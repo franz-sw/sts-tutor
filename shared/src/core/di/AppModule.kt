@@ -1,10 +1,12 @@
 package de.franzsw.ststutor.core.di
 
+import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.livetutor.di.livetutorModule
 import de.franzsw.ststutor.livetutor.domain.TutorPracticeOutcome
 import de.franzsw.ststutor.livetutor.domain.TutorSessionSettings
 import de.franzsw.ststutor.livetutor.domain.TutorSessionVocabulary
 import de.franzsw.ststutor.livetutor.domain.TutorSettingsPort
+import de.franzsw.ststutor.livetutor.domain.TutorUsagePort
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyEntry
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyPort
 import de.franzsw.ststutor.settings.di.settingsModule
@@ -117,6 +119,21 @@ val appModule = module {
                     targetCount = TutorVocabularyEntry.DEFAULT_TARGET_COUNT,
                     movedToMaintenance = updated.status == VocabularyStatus.MAINTENANCE,
                 )
+            }
+        }
+    }
+    single<TutorUsagePort> {
+        val usageRepository: UsageRepository = get()
+        object : TutorUsagePort {
+            override fun observeDailyUsageSeconds(modelName: String): Flow<Long> =
+                usageRepository.observeUsage()
+                    .map { entries ->
+                        entries.firstOrNull { it.modelName == modelName }?.dailySeconds ?: 0L
+                    }
+                    .distinctUntilChanged()
+
+            override suspend fun addUsage(modelName: String, seconds: Long) {
+                usageRepository.addUsage(modelName = modelName, seconds = seconds)
             }
         }
     }

@@ -14,6 +14,7 @@ import de.franzsw.ststutor.livetutor.domain.TutorSessionVocabulary
 import de.franzsw.ststutor.livetutor.domain.TutorSettingsPort
 import de.franzsw.ststutor.livetutor.domain.TutorToolExecutor
 import de.franzsw.ststutor.livetutor.domain.TutorTools
+import de.franzsw.ststutor.livetutor.domain.TutorUsagePort
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyEntry
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyPort
 import de.franzsw.ststutor.livetutor.fakes.FakeSpeechToSpeechProvider
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -279,10 +281,50 @@ class LiveTutorViewModelTest {
         collectorJob.cancel()
     }
 
+    @Test
+    fun dailyUsageTracksSelectedModelReactively() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings(modelName = "grok-voice-3.0"))
+        val usageByModel = MutableStateFlow(
+            mapOf(
+                "grok-voice-3.0" to 75L,
+                "grok-voice-latest" to 180L,
+            ),
+        )
+        val usagePort = object : TutorUsagePort {
+            override fun observeDailyUsageSeconds(modelName: String): Flow<Long> =
+                usageByModel.map { it[modelName] ?: 0L }
+
+            override suspend fun addUsage(modelName: String, seconds: Long) = Unit
+        }
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = provider,
+            audio = audio,
+            usagePort = usagePort,
+        )
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals("grok-voice-3.0", viewModel.uiState.value.modelName)
+        assertEquals(75L, viewModel.uiState.value.dailyUsageSeconds)
+
+        settingsFlow.value = defaultSettings(modelName = "grok-voice-latest")
+        advanceUntilIdle()
+
+        assertEquals("grok-voice-latest", viewModel.uiState.value.modelName)
+        assertEquals(180L, viewModel.uiState.value.dailyUsageSeconds)
+
+        collectorJob.cancel()
+    }
+
     private fun TestScope.createViewModel(
         settingsFlow: MutableStateFlow<TutorSessionSettings>,
         provider: FakeSpeechToSpeechProvider,
         audio: FakeAudioController,
+        usagePort: TutorUsagePort? = null,
         bannerAutoDismissDelayMs: Long = 3_500L,
         idGenerator: () -> String = { "id-1" },
     ): LiveTutorViewModel {
@@ -302,6 +344,7 @@ class LiveTutorViewModelTest {
                 nowEpochMs = { 10_000L },
                 idGenerator = idGenerator,
             ),
+            usagePort = usagePort,
             scope = CoroutineScope(
                 backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler),
             ),
@@ -309,6 +352,7 @@ class LiveTutorViewModelTest {
         return LiveTutorViewModel(
             sessionController = controller,
             settingsPort = settingsPort,
+            usagePort = usagePort,
             bannerAutoDismissDelayMs = bannerAutoDismissDelayMs,
         )
     }
@@ -316,13 +360,14 @@ class LiveTutorViewModelTest {
     private fun defaultSettings(
         targetLanguage: String = "es",
         cefrLevelCode: String = "B2",
+        modelName: String = "grok-voice-3.0",
         apiKey: String? = "test-api-key",
     ): TutorSessionSettings = TutorSessionSettings(
         targetLanguage = targetLanguage,
         userLanguage = "en",
         cefrLevelCode = cefrLevelCode,
         providerId = "grok_voice",
-        modelName = "grok-voice-3.0",
+        modelName = modelName,
         apiKey = apiKey,
     )
 

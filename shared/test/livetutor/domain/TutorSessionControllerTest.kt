@@ -20,6 +20,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TutorSessionControllerTest {
@@ -313,12 +315,74 @@ class TutorSessionControllerTest {
         assertEquals(TutorConnectionState.CONNECTED, controller.uiState.value.connectionState)
     }
 
+    @Test
+    fun connectedSessionLogsElapsedSecondsOnceOnStop() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val recordedUsage = mutableListOf<Pair<String, Long>>()
+        var currentTime = Instant.parse("2026-11-29T10:00:00Z")
+        val usagePort = object : TutorUsagePort {
+            override fun observeDailyUsageSeconds(modelName: String): Flow<Long> = flowOf(0L)
+            override suspend fun addUsage(modelName: String, seconds: Long) {
+                recordedUsage += modelName to seconds
+            }
+        }
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+            usagePort = usagePort,
+            nowProvider = { currentTime },
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        assertEquals(TutorConnectionState.CONNECTED, controller.uiState.value.connectionState)
+
+        currentTime += 42.seconds
+        controller.stop()
+        advanceUntilIdle()
+        controller.stop()
+        advanceUntilIdle()
+
+        assertEquals(listOf("grok-voice-3.0" to 42L), recordedUsage)
+    }
+
+    @Test
+    fun failedConnectionBeforeConnectedDoesNotLogUsage() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val recordedUsage = mutableListOf<Pair<String, Long>>()
+        val usagePort = object : TutorUsagePort {
+            override fun observeDailyUsageSeconds(modelName: String): Flow<Long> = flowOf(0L)
+            override suspend fun addUsage(modelName: String, seconds: Long) {
+                recordedUsage += modelName to seconds
+            }
+        }
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(apiKey = null),
+            provider = provider,
+            audioController = audio,
+            usagePort = usagePort,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+
+        assertEquals(TutorConnectionState.ERROR, controller.uiState.value.connectionState)
+        assertTrue(recordedUsage.isEmpty())
+    }
+
     private fun TestScope.createController(
         testScope: kotlinx.coroutines.CoroutineScope,
         settings: TutorSessionSettings,
         provider: FakeSpeechToSpeechProvider,
         audioController: FakeAudioController,
         vocabularyPort: TutorVocabularyPort = FakeTutorVocabularyPort(),
+        usagePort: TutorUsagePort? = null,
+        nowProvider: () -> Instant = { Instant.parse("2026-11-29T10:00:00Z") },
     ): TutorSessionController {
         val settingsPort = object : TutorSettingsPort {
             override suspend fun getCurrentSettings(): TutorSessionSettings = settings
@@ -335,6 +399,8 @@ class TutorSessionControllerTest {
                 nowEpochMs = { 10_000L },
                 idGenerator = { "id-1" },
             ),
+            usagePort = usagePort,
+            nowProvider = nowProvider,
             scope = kotlinx.coroutines.CoroutineScope(
                 testScope.coroutineContext + kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler),
             ),

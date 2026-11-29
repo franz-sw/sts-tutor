@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.presentation
 
+import de.franzsw.ststutor.core.usage.domain.ModelUsage
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
@@ -26,4 +27,5 @@ data class SettingsUiState(
     val statusMessage: String? = null,
     val isSaving: Boolean = false,
     val isLoading: Boolean = true,
+    val usageByModel: List<ModelUsage> = emptyList(),
 )

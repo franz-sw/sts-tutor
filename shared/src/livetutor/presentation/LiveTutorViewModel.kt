@@ -8,9 +8,11 @@ import de.franzsw.ststutor.livetutor.domain.TutorSessionController
 import de.franzsw.ststutor.livetutor.domain.TutorSessionSettings
 import de.franzsw.ststutor.livetutor.domain.TutorSessionUiState
 import de.franzsw.ststutor.livetutor.domain.TutorSettingsPort
+import de.franzsw.ststutor.livetutor.domain.TutorUsagePort
 import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +22,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -30,6 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class LiveTutorViewModel(
     private val sessionController: TutorSessionController,
     private val settingsPort: TutorSettingsPort,
+    private val usagePort: TutorUsagePort? = null,
     private val bannerAutoDismissDelayMs: Long = DEFAULT_BANNER_AUTO_DISMISS_DELAY_MS,
 ) : ViewModel() {
 
@@ -45,13 +50,20 @@ class LiveTutorViewModel(
     private var bannerDismissJob: Job? = null
     private var lastSeenNotificationId: String? = null
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val settingsWithDailyUsage = settingsPort.observeSettings()
+        .flatMapLatest { settings ->
+            val usageFlow = usagePort?.observeDailyUsageSeconds(settings.modelName) ?: flowOf(0L)
+            usageFlow.map { dailySeconds -> settings to dailySeconds }
+        }
+
     val uiState: StateFlow<LiveTutorUiState> = combine(
         sessionController.uiState,
-        settingsPort.observeSettings(),
+        settingsWithDailyUsage,
         dismissedIssueIds,
         activeVocabularyBanner,
         permissionState,
-    ) { sessionState, settings, dismissedIds, banner, permission ->
+    ) { sessionState, (settings, dailySeconds), dismissedIds, banner, permission ->
         val isConfigured = settings.isConfiguredForSession()
         val visibleIssues = sessionState.minorIssues
             .filterNot { it.id in dismissedIds }
@@ -61,6 +73,8 @@ class LiveTutorViewModel(
             targetLanguage = settings.targetLanguage,
             userLanguage = settings.userLanguage,
             cefrLevelCode = settings.cefrLevelCode,
+            modelName = settings.modelName,
+            dailyUsageSeconds = dailySeconds,
             isConfigured = isConfigured,
             connectionState = sessionState.connectionState,
             voiceVisualState = mapVoiceVisualState(sessionState),
