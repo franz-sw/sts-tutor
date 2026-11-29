@@ -39,10 +39,14 @@ import de.franzsw.ststutor.core.presentation.design_system.components.DefaultLoa
 import de.franzsw.ststutor.core.presentation.design_system.components.ErrorCard
 import de.franzsw.ststutor.core.presentation.design_system.components.HintCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
+import de.franzsw.ststutor.core.presentation.design_system.theme.AppTheme
 import de.franzsw.ststutor.core.presentation.navigation.SettingsRoute
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguageOption
 import de.franzsw.ststutor.settings.domain.LanguagePresets
+import de.franzsw.ststutor.settings.domain.ProviderModelOption
+import de.franzsw.ststutor.settings.domain.ProviderOption
+import androidx.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
 
 fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<NavKey>) {
@@ -177,33 +181,43 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                OutlinedTextField(
-                    value = state.providerIdDraft,
-                    onValueChange = { onAction(SettingsAction.UpdateProviderIdDraft(it)) },
-                    label = { Text("Provider ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = "Select a provider and a model supported by it. Switching providers resets the model to that provider's default if the current model is unsupported.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AppOutlinedActionButton(
-                    text = "Save Provider",
-                    onClick = { onAction(SettingsAction.SaveProviderId) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.availableProviders.forEach { option ->
+                        FilterChip(
+                            selected = state.providerId == option.id,
+                            onClick = { onAction(SettingsAction.SelectProvider(option.id)) },
+                            label = { Text(option.displayName) },
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                OutlinedTextField(
-                    value = state.modelNameDraft,
-                    onValueChange = { onAction(SettingsAction.UpdateModelNameDraft(it)) },
-                    label = { Text("Model Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = "Model",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                AppOutlinedActionButton(
-                    text = "Save Model",
-                    onClick = { onAction(SettingsAction.SaveModelName) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.availableModels.forEach { option ->
+                        FilterChip(
+                            selected = state.modelName == option.id,
+                            onClick = { onAction(SettingsAction.SelectModel(option.id)) },
+                            label = { Text(option.displayName) },
+                        )
+                    }
+                }
             }
         }
 
@@ -397,5 +411,34 @@ private fun LanguageSelectorCard(
                 )
             }
         }
+    }
+}
+
+@Preview
+@Composable
+private fun SettingsScreenReadyPreview() {
+    AppTheme {
+        SettingsScreen(
+            state = SettingsUiState(
+                targetLanguage = "es",
+                userLanguage = "en",
+                targetLanguageDraft = "es",
+                userLanguageDraft = "en",
+                cefrLevel = CefrLevel.B1,
+                providerId = "grok_voice",
+                modelName = "grok-voice-3.0",
+                availableProviders = listOf(
+                    ProviderOption(id = "grok_voice", displayName = "xAI Grok Voice 3.0"),
+                ),
+                availableModels = listOf(
+                    ProviderModelOption(id = "grok-voice-3.0", displayName = "Grok Voice 3.0"),
+                    ProviderModelOption(id = "grok-voice-latest", displayName = "Grok Voice (Latest)"),
+                ),
+                hasApiKey = true,
+                isReadyForSession = true,
+                isLoading = false,
+            ),
+            onAction = {},
+        )
     }
 }

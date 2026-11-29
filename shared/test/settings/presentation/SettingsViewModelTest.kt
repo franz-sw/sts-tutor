@@ -3,6 +3,9 @@ package de.franzsw.ststutor.settings.presentation
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguagePresets
+import de.franzsw.ststutor.settings.domain.ProviderCatalog
+import de.franzsw.ststutor.settings.domain.ProviderModelOption
+import de.franzsw.ststutor.settings.domain.ProviderOption
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import de.franzsw.ststutor.settings.domain.SettingsState
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +32,10 @@ class SettingsViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
 
-    private class FakeSettingsRepository : SettingsRepository {
-        private val appSettings = MutableStateFlow(AppSettings())
+    private class FakeSettingsRepository(
+        initial: AppSettings = AppSettings(),
+    ) : SettingsRepository {
+        private val appSettings = MutableStateFlow(initial)
         private val keys = MutableStateFlow<Map<String, String>>(emptyMap())
 
         override val settingsState: Flow<SettingsState> = combine(appSettings, keys) { settings, keyMap ->
@@ -69,6 +74,41 @@ class SettingsViewModelTest {
         }
 
         fun storedKey(providerId: String): String? = keys.value[providerId]
+
+        fun currentSettings(): AppSettings = appSettings.value
+    }
+
+    private class FakeProviderCatalog : ProviderCatalog {
+        private val providers = listOf(
+            ProviderOption(id = "grok_voice", displayName = "xAI Grok Voice 3.0"),
+            ProviderOption(id = "other_voice", displayName = "Other Voice"),
+        )
+
+        private val modelsByProvider = mapOf(
+            "grok_voice" to listOf(
+                ProviderModelOption(id = "grok-voice-3.0", displayName = "Grok Voice 3.0"),
+                ProviderModelOption(id = "grok-voice-latest", displayName = "Grok Voice (Latest)"),
+            ),
+            "other_voice" to listOf(
+                ProviderModelOption(id = "other-voice-1.0", displayName = "Other Voice 1.0"),
+                ProviderModelOption(id = "other-voice-2.0", displayName = "Other Voice 2.0"),
+            ),
+        )
+
+        private val defaultsByProvider = mapOf(
+            "grok_voice" to "grok-voice-3.0",
+            "other_voice" to "other-voice-1.0",
+        )
+
+        override fun availableProviders(): List<ProviderOption> = providers
+
+        override fun modelsForProvider(providerId: String): List<ProviderModelOption> =
+            modelsByProvider[providerId].orEmpty()
+
+        override fun defaultModelNameForProvider(providerId: String): String? =
+            defaultsByProvider[providerId]
+
+        override fun defaultProviderId(): String? = providers.firstOrNull()?.id
     }
 
     @BeforeTest
@@ -84,13 +124,15 @@ class SettingsViewModelTest {
     @Test
     fun initialLoadPopulatesDefaultsAndNotReadyState() = runTest {
         val repository = FakeSettingsRepository()
-        val viewModel = SettingsViewModel(repository)
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
         val state = viewModel.uiState.value
         assertFalse(state.isLoading)
         assertEquals(CefrLevel.B1, state.cefrLevel)
         assertEquals("grok_voice", state.providerId)
         assertEquals("grok-voice-3.0", state.modelName)
+        assertTrue(state.availableProviders.map { it.id }.contains("grok_voice"))
+        assertTrue(state.availableModels.map { it.id }.contains("grok-voice-3.0"))
         assertFalse(state.hasApiKey)
         assertFalse(state.isReadyForSession)
     }
@@ -98,7 +140,7 @@ class SettingsViewModelTest {
     @Test
     fun presetAndCustomLanguageUpdatesPersistAndReflectInUiState() = runTest {
         val repository = FakeSettingsRepository()
-        val viewModel = SettingsViewModel(repository)
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
         val french = LanguagePresets.all.first { it.code == "fr" }
         viewModel.onAction(SettingsAction.SelectTargetLanguagePreset(french))
@@ -118,17 +160,28 @@ class SettingsViewModelTest {
     @Test
     fun blankFieldsShowValidationErrorAndRetainPreviousValues() = runTest {
         val repository = FakeSettingsRepository()
-        val viewModel = SettingsViewModel(repository)
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
         viewModel.onAction(SettingsAction.UpdateTargetLanguageDraft("   "))
         viewModel.onAction(SettingsAction.SaveCustomTargetLanguage)
         assertNotNull(viewModel.uiState.value.validationError)
         assertEquals(AppSettings.DEFAULT_TARGET_LANGUAGE, viewModel.uiState.value.targetLanguage)
 
-        viewModel.onAction(SettingsAction.UpdateModelNameDraft(""))
-        viewModel.onAction(SettingsAction.SaveModelName)
+        viewModel.onAction(SettingsAction.SelectModel("   "))
         assertNotNull(viewModel.uiState.value.validationError)
         assertEquals(AppSettings.DEFAULT_MODEL_NAME, viewModel.uiState.value.modelName)
+
+        viewModel.onAction(SettingsAction.SelectModel("unsupported-model"))
+        assertNotNull(viewModel.uiState.value.validationError)
+        assertEquals(AppSettings.DEFAULT_MODEL_NAME, viewModel.uiState.value.modelName)
+
+        viewModel.onAction(SettingsAction.SelectProvider("   "))
+        assertNotNull(viewModel.uiState.value.validationError)
+        assertEquals(AppSettings.DEFAULT_PROVIDER_ID, viewModel.uiState.value.providerId)
+
+        viewModel.onAction(SettingsAction.SelectProvider("unknown_provider"))
+        assertNotNull(viewModel.uiState.value.validationError)
+        assertEquals(AppSettings.DEFAULT_PROVIDER_ID, viewModel.uiState.value.providerId)
 
         viewModel.onAction(SettingsAction.UpdateApiKeyDraft("   "))
         viewModel.onAction(SettingsAction.SaveApiKey)
@@ -139,7 +192,7 @@ class SettingsViewModelTest {
     @Test
     fun savingAndClearingApiKeyUpdatesReadinessAndConfirmationState() = runTest {
         val repository = FakeSettingsRepository()
-        val viewModel = SettingsViewModel(repository)
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
         viewModel.onAction(SettingsAction.UpdateApiKeyDraft("xai-test-key-123"))
         viewModel.onAction(SettingsAction.SaveApiKey)
@@ -161,5 +214,100 @@ class SettingsViewModelTest {
         assertFalse(afterClear.hasApiKey)
         assertFalse(afterClear.isReadyForSession)
         assertNull(repository.storedKey("grok_voice"))
+    }
+
+    @Test
+    fun selectingProviderAndModelPersistsAndReflectsInUiState() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.SelectModel("grok-voice-latest"))
+        assertEquals("grok-voice-latest", viewModel.uiState.value.modelName)
+        assertEquals("grok-voice-latest", repository.currentSettings().modelName)
+        assertNull(viewModel.uiState.value.validationError)
+
+        // Re-selecting same provider keeps its grok-specific model
+        viewModel.onAction(SettingsAction.SelectProvider("grok_voice"))
+        assertEquals("grok_voice", viewModel.uiState.value.providerId)
+        assertEquals("grok-voice-latest", viewModel.uiState.value.modelName)
+        assertEquals(
+            listOf("grok-voice-3.0", "grok-voice-latest"),
+            viewModel.uiState.value.availableModels.map { it.id },
+        )
+    }
+
+    @Test
+    fun selectingProviderWithUnsupportedModelResetsToProviderDefault() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.SelectModel("grok-voice-latest"))
+        assertEquals("grok-voice-latest", viewModel.uiState.value.modelName)
+
+        viewModel.onAction(SettingsAction.SelectProvider("other_voice"))
+        val state = viewModel.uiState.value
+        assertEquals("other_voice", state.providerId)
+        assertEquals("other-voice-1.0", state.modelName)
+        assertEquals(
+            listOf("other-voice-1.0", "other-voice-2.0"),
+            state.availableModels.map { it.id },
+        )
+        assertEquals("other_voice", repository.currentSettings().providerId)
+        assertEquals("other-voice-1.0", repository.currentSettings().modelName)
+        assertNotNull(state.statusMessage)
+    }
+
+    @Test
+    fun selectingProviderResetsUnsupportedModelInReverseDirection() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        // other-voice-2.0 is supported by other_voice; move there and select it
+        viewModel.onAction(SettingsAction.SelectProvider("other_voice"))
+        viewModel.onAction(SettingsAction.SelectModel("other-voice-2.0"))
+        assertEquals("other-voice-2.0", viewModel.uiState.value.modelName)
+
+        // Switching back to grok resets because other-voice-2.0 is unsupported there
+        viewModel.onAction(SettingsAction.SelectProvider("grok_voice"))
+        assertEquals("grok_voice", viewModel.uiState.value.providerId)
+        assertEquals("grok-voice-3.0", viewModel.uiState.value.modelName)
+    }
+
+    @Test
+    fun unknownLegacyProviderAndModelFallBackToDefaultWithStatusFeedback() = runTest {
+        val repository = FakeSettingsRepository(
+            initial = AppSettings(
+                providerId = "legacy_unknown_provider",
+                modelName = "grok-voice-4.0",
+            ),
+        )
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        val state = viewModel.uiState.value
+        assertEquals("grok_voice", state.providerId)
+        assertEquals("grok-voice-3.0", state.modelName)
+        assertTrue(state.availableProviders.isNotEmpty())
+        assertEquals(
+            listOf("grok-voice-3.0", "grok-voice-latest"),
+            state.availableModels.map { it.id },
+        )
+        assertNotNull(state.statusMessage)
+        assertTrue(state.statusMessage.orEmpty().contains("no longer available"))
+    }
+
+    @Test
+    fun unknownLegacyModelWithKnownProviderFallsBackToProviderDefault() = runTest {
+        val repository = FakeSettingsRepository(
+            initial = AppSettings(
+                providerId = "grok_voice",
+                modelName = "grok-voice-4.0",
+            ),
+        )
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        val state = viewModel.uiState.value
+        assertEquals("grok_voice", state.providerId)
+        assertEquals("grok-voice-3.0", state.modelName)
+        assertNotNull(state.statusMessage)
     }
 }

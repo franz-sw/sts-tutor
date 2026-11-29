@@ -14,6 +14,10 @@ class ProviderRegistryTest {
     private class StubProvider(
         override val id: String,
         override val displayName: String,
+        override val supportedModels: List<ModelOption> = listOf(
+            ModelOption(id = "stub-model", displayName = "Stub Model"),
+        ),
+        override val defaultModelName: String = "stub-model",
     ) : SpeechToSpeechProvider {
         override fun createSession(config: VoiceSessionConfig): RealtimeVoiceSession =
             object : RealtimeVoiceSession {

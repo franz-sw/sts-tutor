@@ -16,11 +16,9 @@ sealed interface SettingsAction {
 
     data class SelectCefrLevel(val level: CefrLevel) : SettingsAction
 
-    data class UpdateProviderIdDraft(val value: String) : SettingsAction
-    data object SaveProviderId : SettingsAction
+    data class SelectProvider(val providerId: String) : SettingsAction
 
-    data class UpdateModelNameDraft(val value: String) : SettingsAction
-    data object SaveModelName : SettingsAction
+    data class SelectModel(val modelName: String) : SettingsAction
 
     data class UpdateApiKeyDraft(val value: String) : SettingsAction
     data object ToggleApiKeyVisibility : SettingsAction

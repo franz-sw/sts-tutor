@@ -2,7 +2,9 @@ package de.franzsw.ststutor.settings.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.LanguagePresets
+import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +16,7 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
+    private val providerCatalog: ProviderCatalog,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -26,11 +29,31 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsRepository.settingsState.collect { domainState ->
                 val settings = domainState.settings
+                val providers = providerCatalog.availableProviders()
+                val knownProviderIds = providers.map { it.id }
+                val effectiveProviderId = when {
+                    providers.isEmpty() -> settings.providerId
+                    settings.providerId in knownProviderIds -> settings.providerId
+                    else -> providerCatalog.defaultProviderId() ?: providers.firstOrNull()?.id ?: settings.providerId
+                }
+                val models = if (providers.isEmpty()) {
+                    emptyList()
+                } else {
+                    providerCatalog.modelsForProvider(effectiveProviderId)
+                }
+                val knownModelIds = models.map { it.id }
+                val defaultModel = providerCatalog.defaultModelNameForProvider(effectiveProviderId)
+                val effectiveModelName = when {
+                    models.isEmpty() -> settings.modelName
+                    settings.modelName in knownModelIds -> settings.modelName
+                    else -> defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
+                }
+                val fellBack = providers.isNotEmpty() &&
+                    (effectiveProviderId != settings.providerId || effectiveModelName != settings.modelName)
+
                 _uiState.update { current ->
                     val targetChanged = current.isLoading || current.targetLanguage != settings.targetLanguage
                     val userChanged = current.isLoading || current.userLanguage != settings.userLanguage
-                    val providerChanged = current.isLoading || current.providerId != settings.providerId
-                    val modelChanged = current.isLoading || current.modelName != settings.modelName
 
                     current.copy(
                         targetLanguage = settings.targetLanguage,
@@ -48,12 +71,17 @@ class SettingsViewModel(
                             current.isCustomUserLanguageSelected
                         },
                         cefrLevel = settings.cefrLevel,
-                        providerId = settings.providerId,
-                        providerIdDraft = if (providerChanged) settings.providerId else current.providerIdDraft,
-                        modelName = settings.modelName,
-                        modelNameDraft = if (modelChanged) settings.modelName else current.modelNameDraft,
+                        providerId = effectiveProviderId,
+                        modelName = effectiveModelName,
+                        availableProviders = providers,
+                        availableModels = models,
                         hasApiKey = domainState.hasApiKey,
                         isReadyForSession = domainState.isReadyForSession,
+                        statusMessage = if (fellBack) {
+                            "Saved provider or model is no longer available. Using default provider/model."
+                        } else {
+                            current.statusMessage
+                        },
                         isLoading = false,
                     )
                 }
@@ -187,50 +215,61 @@ class SettingsViewModel(
                 }
             }
 
-            is SettingsAction.UpdateProviderIdDraft -> {
-                _uiState.update {
-                    it.copy(
-                        providerIdDraft = action.value,
-                        validationError = null,
-                    )
-                }
-            }
-
-            SettingsAction.SaveProviderId -> {
-                val draft = _uiState.value.providerIdDraft.trim()
-                if (draft.isEmpty()) {
+            is SettingsAction.SelectProvider -> {
+                val selectedId = action.providerId.trim()
+                if (selectedId.isEmpty()) {
                     _uiState.update {
                         it.copy(
-                            validationError = "Provider ID cannot be blank.",
+                            validationError = "Provider cannot be blank.",
                             statusMessage = null,
                         )
                     }
                     return
                 }
-                viewModelScope.launch {
-                    settingsRepository.updateProviderId(draft)
+                val providers = providerCatalog.availableProviders()
+                val knownIds = providers.map { it.id }
+                if (providers.isNotEmpty() && selectedId !in knownIds) {
                     _uiState.update {
                         it.copy(
-                            providerIdDraft = draft,
+                            validationError = "Selected provider is not available.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val currentModel = _uiState.value.modelName
+                val models = providerCatalog.modelsForProvider(selectedId)
+                val defaultModel = providerCatalog.defaultModelNameForProvider(selectedId)
+                val needsModelReset = models.isNotEmpty() && currentModel !in models.map { it.id }
+                val newModel = if (needsModelReset) {
+                    defaultModel ?: models.firstOrNull()?.id ?: currentModel
+                } else {
+                    currentModel
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateProviderId(selectedId)
+                    if (needsModelReset && newModel.isNotBlank()) {
+                        settingsRepository.updateModelName(newModel)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            providerId = selectedId,
+                            modelName = newModel,
+                            availableModels = models,
                             validationError = null,
-                            statusMessage = "Provider updated.",
+                            statusMessage = if (needsModelReset) {
+                                "Provider updated. Model reset to $newModel."
+                            } else {
+                                "Provider updated."
+                            },
                         )
                     }
                 }
             }
 
-            is SettingsAction.UpdateModelNameDraft -> {
-                _uiState.update {
-                    it.copy(
-                        modelNameDraft = action.value,
-                        validationError = null,
-                    )
-                }
-            }
-
-            SettingsAction.SaveModelName -> {
-                val draft = _uiState.value.modelNameDraft.trim()
-                if (draft.isEmpty()) {
+            is SettingsAction.SelectModel -> {
+                val selected = action.modelName.trim()
+                if (selected.isEmpty()) {
                     _uiState.update {
                         it.copy(
                             validationError = "Model name cannot be blank.",
@@ -239,11 +278,22 @@ class SettingsViewModel(
                     }
                     return
                 }
-                viewModelScope.launch {
-                    settingsRepository.updateModelName(draft)
+                val currentProvider = _uiState.value.providerId
+                val supported = providerCatalog.modelsForProvider(currentProvider)
+                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
                     _uiState.update {
                         it.copy(
-                            modelNameDraft = draft,
+                            validationError = "Selected model is not supported by the current provider.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateModelName(selected)
+                    _uiState.update {
+                        it.copy(
+                            modelName = selected,
                             validationError = null,
                             statusMessage = "Model name saved.",
                         )

@@ -8,6 +8,7 @@ import de.franzsw.ststutor.livetutor.domain.TutorSettingsPort
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyEntry
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyPort
 import de.franzsw.ststutor.settings.di.settingsModule
+import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import de.franzsw.ststutor.vocabulary.di.vocabularyModule
@@ -23,6 +24,9 @@ import org.koin.dsl.module
 
 val appModule = module {
     includes(settingsModule, livetutorModule, vocabularyModule)
+    single<ProviderCatalog> {
+        RegistryProviderCatalog(providerRegistry = get())
+    }
     single<TargetLanguageProvider> {
         val settingsRepository: SettingsRepository = get()
         object : TargetLanguageProvider {

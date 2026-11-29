@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.fakes
 
+import de.franzsw.ststutor.livetutor.domain.ModelOption
 import de.franzsw.ststutor.livetutor.domain.RealtimeVoiceSession
 import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
 import de.franzsw.ststutor.livetutor.domain.ToolCallRequest
@@ -11,9 +12,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
+val DEFAULT_FAKE_MODEL_OPTIONS: List<ModelOption> = listOf(
+    ModelOption(id = "fake-model-1", displayName = "Fake Model 1"),
+    ModelOption(id = "fake-model-2", displayName = "Fake Model 2"),
+)
+
 class FakeSpeechToSpeechProvider(
     override val id: String = "fake_provider",
     override val displayName: String = "Fake Speech-to-Speech Provider",
+    override val supportedModels: List<ModelOption> = DEFAULT_FAKE_MODEL_OPTIONS,
+    override val defaultModelName: String = DEFAULT_FAKE_MODEL_OPTIONS.first().id,
 ) : SpeechToSpeechProvider {
     private val _createdConfigs = mutableListOf<VoiceSessionConfig>()
     val createdConfigs: List<VoiceSessionConfig> get() = _createdConfigs.toList()

@@ -29,15 +29,19 @@ The system SHALL allow users to select both `targetLanguage` (language being lea
 - **THEN** the system displays validation feedback and does not persist the invalid blank value
 
 ### Requirement: CEFR level, provider, and model configuration
-The system SHALL allow users to select any CEFR level from `A1` through `C2`, select a speech-to-speech `providerId`, and edit the `modelName` string stored in app settings.
+The system SHALL allow users to select any CEFR level from `A1` through `C2`, select a speech-to-speech `providerId` from the available provider list, and select a `modelName` from the selected provider's supported model list, without free-text entry for provider or model.
 
 #### Scenario: User updates CEFR level and model name
-- **WHEN** the user changes `cefrLevel` to `B2` and edits `modelName` to a non-empty model identifier
+- **WHEN** the user changes `cefrLevel` to `B2` and selects a supported `modelName` for the active provider
 - **THEN** the updated `cefrLevel` and `modelName` are persisted and emitted to observers
 
 #### Scenario: Blank model name is rejected
-- **WHEN** the user attempts to save an empty or whitespace-only `modelName`
+- **WHEN** the user attempts to persist a blank or unsupported `modelName`
 - **THEN** the system displays validation feedback and retains the previous valid `modelName`
+
+#### Scenario: Selecting a provider refreshes the model list
+- **WHEN** the user selects a different `providerId`
+- **THEN** the system offers only that provider's supported models, and resets `modelName` to that provider's default when the current model is not supported
 
 ### Requirement: Non-sensitive settings persistence across restarts
 The system SHALL persist non-sensitive `AppSettings` fields locally on Android so that saved preferences survive application restarts without storing API credentials in the non-sensitive preferences store.
@@ -62,8 +66,8 @@ The system SHALL expose a reactive `Flow<SettingsState>` containing the current 
 - **THEN** `SettingsState.isReadyForSession` updates reactively to `false`
 
 ### Requirement: Compose Multiplatform Settings screen
-The system SHALL provide a Compose Multiplatform Settings screen wired into the Settings navigation entry, displaying controls for target language, user language, CEFR level, provider, model name, API key status/entry, session-readiness status, and inline validation or confirmation feedback.
+The system SHALL provide a Compose Multiplatform Settings screen wired into the Settings navigation entry, displaying selectable controls for target language, user language, CEFR level, provider, and model (options for the selected provider), plus API key status/entry, session-readiness status, and inline validation or confirmation feedback.
 
 #### Scenario: Settings screen renders current configuration and readiness status
 - **WHEN** the user navigates to the Settings tab
-- **THEN** the screen displays the current `targetLanguage`, `userLanguage`, `cefrLevel`, `providerId`, `modelName`, masked API key status, and whether the app is ready for a live session
+- **THEN** the screen displays the current `targetLanguage`, `userLanguage`, `cefrLevel`, `providerId`, `modelName` with provider/model selectors reflecting the selection, masked API key status, and whether the app is ready for a live session
