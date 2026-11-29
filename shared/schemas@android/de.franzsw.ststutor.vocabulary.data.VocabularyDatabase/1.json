@@ -1,0 +1,179 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "3ee9a287329752a70c829a40544b6ac1",
+    "entities": [
+      {
+        "tableName": "vocabulary_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `term` TEXT NOT NULL, `normalizedTerm` TEXT NOT NULL, `targetLanguage` TEXT NOT NULL, `userLanguage` TEXT NOT NULL, `explanation` TEXT NOT NULL, `status` TEXT NOT NULL, `practiceCount` INTEGER NOT NULL, `maintenanceIntervalDays` INTEGER NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, `lastPracticedAtEpochMs` INTEGER, `nextDueAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "term",
+            "columnName": "term",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedTerm",
+            "columnName": "normalizedTerm",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetLanguage",
+            "columnName": "targetLanguage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userLanguage",
+            "columnName": "userLanguage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "explanation",
+            "columnName": "explanation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "practiceCount",
+            "columnName": "practiceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maintenanceIntervalDays",
+            "columnName": "maintenanceIntervalDays",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPracticedAtEpochMs",
+            "columnName": "lastPracticedAtEpochMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextDueAtEpochMs",
+            "columnName": "nextDueAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vocabulary_items_normalizedTerm_targetLanguage",
+            "unique": true,
+            "columnNames": [
+              "normalizedTerm",
+              "targetLanguage"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_vocabulary_items_normalizedTerm_targetLanguage` ON `${TABLE_NAME}` (`normalizedTerm`, `targetLanguage`)"
+          },
+          {
+            "name": "index_vocabulary_items_targetLanguage_status_nextDueAtEpochMs",
+            "unique": false,
+            "columnNames": [
+              "targetLanguage",
+              "status",
+              "nextDueAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vocabulary_items_targetLanguage_status_nextDueAtEpochMs` ON `${TABLE_NAME}` (`targetLanguage`, `status`, `nextDueAtEpochMs`)"
+          }
+        ]
+      },
+      {
+        "tableName": "vocabulary_practice_logs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `vocabularyItemId` TEXT NOT NULL, `practicedAtEpochMs` INTEGER NOT NULL, `contextNote` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`vocabularyItemId`) REFERENCES `vocabulary_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vocabularyItemId",
+            "columnName": "vocabularyItemId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "practicedAtEpochMs",
+            "columnName": "practicedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contextNote",
+            "columnName": "contextNote",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vocabulary_practice_logs_vocabularyItemId_practicedAtEpochMs",
+            "unique": false,
+            "columnNames": [
+              "vocabularyItemId",
+              "practicedAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vocabulary_practice_logs_vocabularyItemId_practicedAtEpochMs` ON `${TABLE_NAME}` (`vocabularyItemId`, `practicedAtEpochMs`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vocabulary_items",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "vocabularyItemId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3ee9a287329752a70c829a40544b6ac1')"
+    ]
+  }
+}

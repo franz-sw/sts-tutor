@@ -23,6 +23,8 @@ dependencies:
   - $libs.koin.compose
   - $libs.koin.viewmodel
   - $libs.koin.compose.viewmodel
+  - $libs.androidx.room3.runtime
+  - $libs.androidx.sqlite.bundled
 
 test-dependencies:
   - $libs.kotlinx.coroutines.test
@@ -37,9 +39,30 @@ dependencies@android:
 settings:
   kotlin:
     serialization: enabled
+    ksp:
+      processors:
+        - $libs.androidx.room3.compiler
   compose:
     enabled: true
     resources:
       packageName: de.franzsw.ststutor.resources
       # Generate public accessors so other modules (and previews) can use Res.*
       exposedAccessors: true
+
+settings@android:
+  kotlin:
+    ksp:
+      processorOptions:
+        room.schemaLocation: ./schemas@android
+
+settings@iosArm64:
+  kotlin:
+    ksp:
+      processorOptions:
+        room.schemaLocation: ./schemas@iosArm64
+
+settings@iosSimulatorArm64:
+  kotlin:
+    ksp:
+      processorOptions:
+        room.schemaLocation: ./schemas@iosSimulatorArm64

@@ -25,7 +25,7 @@ Each feature SHALL expose its navigation entry as an `EntryProviderScope<NavKey>
 
 #### Scenario: Feature screens render through Navigation 3 entries
 - **WHEN** the user selects Live Tutor, Vocabulary, or Settings
-- **THEN** the corresponding feature's `EntryProviderScope` entry renders that feature's screen (Live Tutor and Vocabulary placeholders, or the Settings configuration screen)
+- **THEN** the corresponding feature's `EntryProviderScope` entry renders that feature's screen (Live Tutor placeholder, the functional Vocabulary management screen, or the Settings configuration screen)
 
 ### Requirement: Three top-level app destinations
 The app navigation shell SHALL expose exactly three top-level destinations: Live Tutor, Vocabulary, and Settings, each implemented as a `NavigationBar` item whose selected state reflects the current back-stack top key.
@@ -50,8 +50,8 @@ The app navigation shell SHALL update the active destination and displayed place
 - **THEN** that destination remains active and its screen remains displayed without error
 
 ### Requirement: Placeholder screens for each destination
-Live Tutor and Vocabulary SHALL render distinct placeholder UIs, defined in their respective feature's `presentation` package, that clearly identify each destination while deferring live audio and vocabulary persistence to future changes; Settings SHALL render the functional Settings configuration screen.
+Live Tutor SHALL render a distinct placeholder UI, defined in its feature's `presentation` package, that clearly identifies the destination while deferring live tutoring UI integration to a future change; Vocabulary and Settings SHALL render their functional screens.
 
 #### Scenario: Each destination shows distinct identifying placeholder content
 - **WHEN** the user visits Live Tutor, Vocabulary, and Settings in turn
-- **THEN** Live Tutor and Vocabulary render clear placeholder titles and status descriptions, and Settings renders the interactive tutor settings and credential management screen
+- **THEN** Live Tutor renders a clear placeholder title and status description, Vocabulary renders the interactive vocabulary tracking and reinforcement screen, and Settings renders the interactive tutor settings and credential management screen

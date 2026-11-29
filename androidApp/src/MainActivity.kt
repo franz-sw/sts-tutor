@@ -9,6 +9,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import de.franzsw.ststutor.core.di.appModule
 import de.franzsw.ststutor.livetutor.di.androidLiveTutorModule
 import de.franzsw.ststutor.settings.di.androidSettingsModule
+import de.franzsw.ststutor.vocabulary.di.androidVocabularyModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
@@ -20,7 +21,12 @@ class MainActivity : ComponentActivity() {
         if (GlobalContext.getOrNull() == null) {
             startKoin {
                 androidContext(applicationContext)
-                modules(appModule, androidSettingsModule, androidLiveTutorModule)
+                modules(
+                    appModule,
+                    androidSettingsModule,
+                    androidLiveTutorModule,
+                    androidVocabularyModule,
+                )
             }
         }
         setContent {
