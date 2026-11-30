@@ -13,5 +13,5 @@ settings:
     namespace: de.franzsw.ststutor
     applicationId: de.franzsw.ststutor
     versionCode: 1
-    versionName: "1.0"
+    versionName: "0.1"
     signing: enabled
