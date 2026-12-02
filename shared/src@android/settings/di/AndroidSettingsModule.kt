@@ -9,6 +9,6 @@ import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val androidSettingsModule = module {
-    singleOf(::AndroidSettingsLocalDataSource) bind SettingsLocalDataSource::class
+    single<SettingsLocalDataSource> { AndroidSettingsLocalDataSource(context = get()) }
     singleOf(::AndroidSecureCredentialStore) bind SecureCredentialStore::class
 }

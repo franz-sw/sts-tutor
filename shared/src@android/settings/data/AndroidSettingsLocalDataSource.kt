@@ -18,11 +18,11 @@ private val Context.appSettingsDataStore: DataStore<Preferences> by preferencesD
     name = "app_settings",
 )
 
-class AndroidSettingsLocalDataSource(
-    context: Context,
+class AndroidSettingsLocalDataSource internal constructor(
+    private val dataStore: DataStore<Preferences>,
 ) : SettingsLocalDataSource {
 
-    private val dataStore = context.applicationContext.appSettingsDataStore
+    constructor(context: Context) : this(context.applicationContext.appSettingsDataStore)
 
     override val settings: Flow<AppSettings> = dataStore.data
         .catch { exception ->
@@ -39,6 +39,8 @@ class AndroidSettingsLocalDataSource(
                 cefrLevel = CefrLevel.fromCode(prefs[KEY_CEFR_LEVEL]),
                 providerId = prefs[KEY_PROVIDER_ID] ?: AppSettings.DEFAULT_PROVIDER_ID,
                 modelName = prefs[KEY_MODEL_NAME] ?: AppSettings.DEFAULT_MODEL_NAME,
+                additionalSystemPrompt = prefs[KEY_ADDITIONAL_SYSTEM_PROMPT]
+                    ?: AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
             )
         }
 
@@ -72,11 +74,24 @@ class AndroidSettingsLocalDataSource(
         }
     }
 
+    override suspend fun updateAdditionalSystemPrompt(prompt: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ADDITIONAL_SYSTEM_PROMPT] = prompt
+        }
+    }
+
+    override suspend fun resetAdditionalSystemPrompt() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_ADDITIONAL_SYSTEM_PROMPT)
+        }
+    }
+
     private companion object {
         val KEY_TARGET_LANGUAGE = stringPreferencesKey("target_language")
         val KEY_USER_LANGUAGE = stringPreferencesKey("user_language")
         val KEY_CEFR_LEVEL = stringPreferencesKey("cefr_level")
         val KEY_PROVIDER_ID = stringPreferencesKey("provider_id")
         val KEY_MODEL_NAME = stringPreferencesKey("model_name")
+        val KEY_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("additional_system_prompt")
     }
 }

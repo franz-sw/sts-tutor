@@ -7,6 +7,7 @@ import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.LanguagePresets
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,12 +57,21 @@ class SettingsViewModel(
                 _uiState.update { current ->
                     val targetChanged = current.isLoading || current.targetLanguage != settings.targetLanguage
                     val userChanged = current.isLoading || current.userLanguage != settings.userLanguage
+                    val useSavedPrompt = current.isLoading ||
+                        (!current.isSavingAdditionalSystemPrompt &&
+                            current.additionalSystemPromptDraft == current.additionalSystemPrompt)
 
                     current.copy(
                         targetLanguage = settings.targetLanguage,
                         userLanguage = settings.userLanguage,
                         targetLanguageDraft = if (targetChanged) settings.targetLanguage else current.targetLanguageDraft,
                         userLanguageDraft = if (userChanged) settings.userLanguage else current.userLanguageDraft,
+                        additionalSystemPrompt = settings.additionalSystemPrompt,
+                        additionalSystemPromptDraft = if (useSavedPrompt) {
+                            settings.additionalSystemPrompt
+                        } else {
+                            current.additionalSystemPromptDraft
+                        },
                         isCustomTargetLanguageSelected = if (targetChanged) {
                             LanguagePresets.findByCodeOrName(settings.targetLanguage) == null
                         } else {
@@ -313,6 +323,19 @@ class SettingsViewModel(
                 }
             }
 
+            is SettingsAction.UpdateAdditionalSystemPromptDraft -> {
+                if (!_uiState.value.isSavingAdditionalSystemPrompt) {
+                    _uiState.update { it.copy(additionalSystemPromptDraft = action.value) }
+                }
+            }
+
+            SettingsAction.SaveAdditionalSystemPrompt ->
+                commitAdditionalSystemPrompt(_uiState.value.additionalSystemPromptDraft.ifBlank { "" })
+
+            SettingsAction.ResetAdditionalSystemPrompt -> commitAdditionalSystemPrompt(promptOverride = null)
+
+            SettingsAction.ClearAdditionalSystemPrompt -> commitAdditionalSystemPrompt(promptOverride = "")
+
             is SettingsAction.UpdateApiKeyDraft -> {
                 _uiState.update {
                     it.copy(
@@ -390,6 +413,36 @@ class SettingsViewModel(
                         statusMessage = null,
                     )
                 }
+            }
+        }
+    }
+
+    private fun commitAdditionalSystemPrompt(promptOverride: String?) {
+        if (_uiState.value.isSavingAdditionalSystemPrompt) return
+
+        _uiState.update { it.copy(isSavingAdditionalSystemPrompt = true) }
+        viewModelScope.launch {
+            try {
+                if (promptOverride == null) {
+                    settingsRepository.resetAdditionalSystemPrompt()
+                } else {
+                    settingsRepository.updateAdditionalSystemPrompt(promptOverride)
+                }
+                _uiState.update {
+                    it.copy(
+                        additionalSystemPromptDraft = promptOverride ?: AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+                        validationError = null,
+                        statusMessage = "Additional system prompt updated.",
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(validationError = "Could not update the additional system prompt.", statusMessage = null)
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingAdditionalSystemPrompt = false) }
             }
         }
     }

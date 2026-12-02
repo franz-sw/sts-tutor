@@ -1,0 +1,77 @@
+package de.franzsw.ststutor.settings.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import de.franzsw.ststutor.settings.domain.AppSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class AndroidSettingsLocalDataSourceTest {
+    @Test
+    fun customAndEmptyPromptsSurviveDataStoreReopen() = runTest {
+        val directory = Files.createTempDirectory("app-settings-test").toFile()
+        val customFile = directory.resolve("custom.preferences_pb")
+        val emptyFile = directory.resolve("empty.preferences_pb")
+        val defaultPrompt = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT
+        val customPrompt = "  Speak slowly.\nAsk one question at a time.  "
+
+        try {
+            withDataStore(customFile) { source ->
+                assertEquals(defaultPrompt, source.settings.first().additionalSystemPrompt)
+                source.updateAdditionalSystemPrompt(customPrompt)
+            }
+            withDataStore(customFile) { source ->
+                assertEquals(customPrompt, source.settings.first().additionalSystemPrompt)
+            }
+            // FileStorage cannot replace an existing file on the Windows JVM.
+            withDataStore(emptyFile) { source ->
+                source.updateAdditionalSystemPrompt("")
+            }
+            withDataStore(emptyFile) { source ->
+                assertEquals("", source.settings.first().additionalSystemPrompt)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resetRemovesTheOverrideAndRestoresTheDefault() = runTest {
+        val dataStore = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                return transform(data.value).also { data.value = it }
+            }
+        }
+        val source = AndroidSettingsLocalDataSource(dataStore)
+
+        source.updateAdditionalSystemPrompt("")
+        assertEquals("", source.settings.first().additionalSystemPrompt)
+        source.resetAdditionalSystemPrompt()
+
+        assertEquals(emptyPreferences(), dataStore.data.value)
+        assertEquals(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT, source.settings.first().additionalSystemPrompt)
+    }
+
+    private suspend fun withDataStore(file: File, test: suspend (AndroidSettingsLocalDataSource) -> Unit) {
+        val job = SupervisorJob()
+        val dataStore = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+        try {
+            test(AndroidSettingsLocalDataSource(dataStore))
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+}

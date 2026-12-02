@@ -291,6 +291,8 @@ fun SettingsScreen(
             }
         }
 
+        AdditionalSystemPromptCard(state, onAction)
+
         UsageSummaryCard(usageByModel = state.usageByModel)
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -413,6 +415,52 @@ private fun LanguageSelectorCard(
                     onClick = onSaveCustom,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun AdditionalSystemPromptCard(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    val isSaving = state.isSavingAdditionalSystemPrompt
+    CustomElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedTextField(
+                value = state.additionalSystemPromptDraft,
+                onValueChange = { onAction(SettingsAction.UpdateAdditionalSystemPromptDraft(it)) },
+                label = { Text("Additional System Prompt") },
+                supportingText = { Text("Optional instructions for new live sessions.") },
+                minLines = 3,
+                maxLines = 8,
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AppActionButton(
+                text = "Save",
+                isLoading = isSaving,
+                onClick = { onAction(SettingsAction.SaveAdditionalSystemPrompt) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = { onAction(SettingsAction.ResetAdditionalSystemPrompt) },
+                ) {
+                    Text("Reset to default")
+                }
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = { onAction(SettingsAction.ClearAdditionalSystemPrompt) },
+                ) {
+                    Text("Clear")
+                }
             }
         }
     }

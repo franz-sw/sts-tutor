@@ -51,6 +51,7 @@ val appModule = module {
                     providerId = settings.providerId,
                     modelName = settings.modelName,
                     apiKey = apiKey,
+                    additionalSystemPrompt = settings.additionalSystemPrompt,
                 )
             }
 
@@ -70,6 +71,7 @@ val appModule = module {
                             providerId = settings.providerId,
                             modelName = settings.modelName,
                             apiKey = apiKey,
+                            additionalSystemPrompt = settings.additionalSystemPrompt,
                         )
                     }
                     .distinctUntilChanged()

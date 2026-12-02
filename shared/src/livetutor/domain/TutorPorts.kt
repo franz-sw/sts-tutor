@@ -9,6 +9,7 @@ data class TutorSessionSettings(
     val providerId: String,
     val modelName: String,
     val apiKey: String?,
+    val additionalSystemPrompt: String = "",
 )
 
 data class TutorVocabularyEntry(

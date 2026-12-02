@@ -6,11 +6,14 @@ data class AppSettings(
     val cefrLevel: CefrLevel = CefrLevel.B1,
     val providerId: String = DEFAULT_PROVIDER_ID,
     val modelName: String = DEFAULT_MODEL_NAME,
+    val additionalSystemPrompt: String = DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
 ) {
     companion object {
         const val DEFAULT_TARGET_LANGUAGE = "es"
         const val DEFAULT_USER_LANGUAGE = "en"
         const val DEFAULT_PROVIDER_ID = "grok_voice"
         const val DEFAULT_MODEL_NAME = "grok-voice-3.0"
+        const val DEFAULT_ADDITIONAL_SYSTEM_PROMPT =
+            "If the user opens with a specific topic, address it immediately without an introduction or opening remarks."
     }
 }

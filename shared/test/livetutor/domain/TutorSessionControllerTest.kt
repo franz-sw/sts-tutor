@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.livetutor.domain
 
 import de.franzsw.ststutor.livetutor.fakes.FakeSpeechToSpeechProvider
+import de.franzsw.ststutor.settings.domain.AppSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -288,6 +289,46 @@ class TutorSessionControllerTest {
     }
 
     @Test
+    fun savedPromptChangesAffectOnlyTheNextSessionAndCanBeCleared() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val baseSettings = defaultSettings()
+        val defaultPrompt = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT
+        val savedSettings = MutableStateFlow(baseSettings.copy(additionalSystemPrompt = defaultPrompt))
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = baseSettings,
+            provider = provider,
+            audioController = FakeAudioController(),
+            settingsUpdates = savedSettings,
+        )
+        val basePrompt = TutorPromptBuilder().build(baseSettings)
+
+        controller.start()
+        advanceUntilIdle()
+        val firstSession = provider.createdSessions.single()
+        assertEquals("$basePrompt\n\n$defaultPrompt", firstSession.config.systemInstructions)
+
+        val customPrompt = "Keep replies short.\nAsk about travel."
+        savedSettings.value = baseSettings.copy(additionalSystemPrompt = customPrompt)
+        advanceUntilIdle()
+        assertEquals(firstSession, provider.createdSessions.single())
+        assertEquals("$basePrompt\n\n$defaultPrompt", firstSession.config.systemInstructions)
+
+        controller.stop()
+        controller.start()
+        advanceUntilIdle()
+        assertEquals("$basePrompt\n\n$customPrompt", provider.createdSessions[1].config.systemInstructions)
+
+        controller.stop()
+        savedSettings.value = baseSettings.copy(additionalSystemPrompt = "")
+        controller.start()
+        advanceUntilIdle()
+        assertEquals(basePrompt, provider.createdSessions[2].config.systemInstructions)
+        assertEquals(TutorConnectionState.CONNECTED, controller.uiState.value.connectionState)
+        controller.stop()
+    }
+
+    @Test
     fun interruptAssistantFlushesPlaybackInterruptsSessionAndClearsSpeakingState() = runTest {
         val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
         val audio = FakeAudioController()
@@ -383,10 +424,11 @@ class TutorSessionControllerTest {
         vocabularyPort: TutorVocabularyPort = FakeTutorVocabularyPort(),
         usagePort: TutorUsagePort? = null,
         nowProvider: () -> Instant = { Instant.parse("2026-11-29T10:00:00Z") },
+        settingsUpdates: StateFlow<TutorSessionSettings> = MutableStateFlow(settings),
     ): TutorSessionController {
         val settingsPort = object : TutorSettingsPort {
-            override suspend fun getCurrentSettings(): TutorSessionSettings = settings
-            override fun observeSettings(): Flow<TutorSessionSettings> = flowOf(settings)
+            override suspend fun getCurrentSettings(): TutorSessionSettings = settingsUpdates.value
+            override fun observeSettings(): Flow<TutorSessionSettings> = settingsUpdates
         }
         return TutorSessionController(
             settingsPort = settingsPort,

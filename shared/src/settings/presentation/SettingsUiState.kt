@@ -28,4 +28,7 @@ data class SettingsUiState(
     val isSaving: Boolean = false,
     val isLoading: Boolean = true,
     val usageByModel: List<ModelUsage> = emptyList(),
+    val additionalSystemPrompt: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+    val additionalSystemPromptDraft: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+    val isSavingAdditionalSystemPrompt: Boolean = false,
 )

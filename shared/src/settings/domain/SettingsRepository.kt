@@ -10,6 +10,8 @@ interface SettingsRepository {
     suspend fun updateCefrLevel(level: CefrLevel)
     suspend fun updateProviderId(providerId: String)
     suspend fun updateModelName(modelName: String)
+    suspend fun updateAdditionalSystemPrompt(prompt: String)
+    suspend fun resetAdditionalSystemPrompt()
     suspend fun saveApiKey(providerId: String, apiKey: String)
     suspend fun clearApiKey(providerId: String)
 }

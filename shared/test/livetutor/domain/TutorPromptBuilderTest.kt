@@ -1,12 +1,31 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.settings.domain.AppSettings
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class TutorPromptBuilderTest {
 
     private val builder = TutorPromptBuilder()
+
+    @Test
+    fun nonBlankAdditionalInstructionsFollowTheCompleteBasePromptVerbatim() {
+        val settings = TutorSessionSettings("es", "en", "B1", "grok_voice", "grok-voice-3.0", "secret")
+        val vocabulary = TutorSessionVocabulary(
+            activeTargeting = listOf(TutorVocabularyEntry("1", "madrugar", "to wake up early", 1)),
+        )
+        val basePrompt = builder.build(settings, vocabulary)
+
+        for (additionalPrompt in listOf(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT, "  First line\nSecond line  ")) {
+            assertEquals(
+                "$basePrompt\n\n$additionalPrompt",
+                builder.build(settings.copy(additionalSystemPrompt = additionalPrompt), vocabulary),
+            )
+        }
+        assertEquals(basePrompt, builder.build(settings.copy(additionalSystemPrompt = " \n\t"), vocabulary))
+    }
 
     @Test
     fun beginnerA1PromptIncludesSimplifiedPacingAndNativeFallback() {

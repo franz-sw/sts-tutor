@@ -67,6 +67,14 @@ class SettingsViewModelTest {
             appSettings.update { it.copy(modelName = modelName) }
         }
 
+        override suspend fun updateAdditionalSystemPrompt(prompt: String) {
+            appSettings.update { it.copy(additionalSystemPrompt = prompt.ifBlank { "" }) }
+        }
+
+        override suspend fun resetAdditionalSystemPrompt() {
+            updateAdditionalSystemPrompt(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
+        }
+
         override suspend fun saveApiKey(providerId: String, apiKey: String) {
             keys.update { it + (providerId to apiKey) }
         }
@@ -140,13 +148,57 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun additionalSystemPromptDraftIsPersistedOnlyOnSave() = runTest {
+        val defaultPrompt = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+        val draft = "  Talk about travel.\nAsk one question.  "
+
+        assertEquals(defaultPrompt, viewModel.uiState.value.additionalSystemPromptDraft)
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft(draft))
+        viewModel.onAction(SettingsAction.SelectCefrLevel(CefrLevel.C1))
+
+        assertEquals(draft, viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals(defaultPrompt, repository.currentSettings().additionalSystemPrompt)
+
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+
+        assertEquals(draft, viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals(draft, repository.currentSettings().additionalSystemPrompt)
+    }
+
+    @Test
+    fun clearResetAndBlankSaveCommitImmediatelyWithoutAffectingReadiness() = runTest {
+        val repository = FakeSettingsRepository(AppSettings(additionalSystemPrompt = "Saved instructions"))
+        repository.saveApiKey(AppSettings.DEFAULT_PROVIDER_ID, "test-key")
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("Unsaved edit"))
+        viewModel.onAction(SettingsAction.ClearAdditionalSystemPrompt)
+        assertEquals("", viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals("", repository.currentSettings().additionalSystemPrompt)
+        assertTrue(viewModel.uiState.value.isReadyForSession)
+
+        viewModel.onAction(SettingsAction.ResetAdditionalSystemPrompt)
+        val defaultPrompt = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT
+        assertEquals(defaultPrompt, viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals(defaultPrompt, repository.currentSettings().additionalSystemPrompt)
+
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft(" \n\t"))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        assertEquals("", viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals("", repository.currentSettings().additionalSystemPrompt)
+        assertTrue(viewModel.uiState.value.isReadyForSession)
+    }
+
+    @Test
     fun presetAndCustomLanguageUpdatesPersistAndReflectInUiState() = runTest {
         val repository = FakeSettingsRepository()
         val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
-        val french = LanguagePresets.all.first { it.code == "fr" }
-        viewModel.onAction(SettingsAction.SelectTargetLanguagePreset(french))
-        assertEquals("fr", viewModel.uiState.value.targetLanguage)
+        val german = LanguagePresets.all.first { it.code == "de" }
+        viewModel.onAction(SettingsAction.SelectTargetLanguagePreset(german))
+        assertEquals("de", viewModel.uiState.value.targetLanguage)
         assertFalse(viewModel.uiState.value.isCustomTargetLanguageSelected)
 
         viewModel.onAction(SettingsAction.SelectCustomTargetLanguage)

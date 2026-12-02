@@ -61,6 +61,14 @@ class SettingsRepositoryImpl(
         }
     }
 
+    override suspend fun updateAdditionalSystemPrompt(prompt: String) {
+        localDataSource.updateAdditionalSystemPrompt(prompt.ifBlank { "" })
+    }
+
+    override suspend fun resetAdditionalSystemPrompt() {
+        localDataSource.resetAdditionalSystemPrompt()
+    }
+
     override suspend fun saveApiKey(providerId: String, apiKey: String) {
         val trimmedProvider = providerId.trim()
         val trimmedKey = apiKey.trim()

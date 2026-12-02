@@ -39,6 +39,14 @@ class SettingsRepositoryImplTest {
         override suspend fun updateModelName(modelName: String) {
             state.update { it.copy(modelName = modelName) }
         }
+
+        override suspend fun updateAdditionalSystemPrompt(prompt: String) {
+            state.update { it.copy(additionalSystemPrompt = prompt) }
+        }
+
+        override suspend fun resetAdditionalSystemPrompt() {
+            updateAdditionalSystemPrompt(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
+        }
     }
 
     private class FakeSecureCredentialStore : SecureCredentialStore {
@@ -98,6 +106,24 @@ class SettingsRepositoryImplTest {
 
         repository.saveApiKey("other_provider", "other-key")
         assertTrue(repository.settingsState.first().isReadyForSession)
+    }
+
+    @Test
+    fun updatingAdditionalSystemPromptNormalizesOnlyBlankText() = runTest {
+        val repository = SettingsRepositoryImpl(FakeSettingsLocalDataSource(), FakeSecureCredentialStore())
+        val customPrompt = "  First line\nSecond line  "
+
+        repository.updateAdditionalSystemPrompt(customPrompt)
+        assertEquals(customPrompt, repository.settingsState.first().settings.additionalSystemPrompt)
+
+        repository.updateAdditionalSystemPrompt(" \n\t")
+        assertEquals("", repository.settingsState.first().settings.additionalSystemPrompt)
+
+        repository.resetAdditionalSystemPrompt()
+        assertEquals(
+            AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+            repository.settingsState.first().settings.additionalSystemPrompt,
+        )
     }
 
     @Test

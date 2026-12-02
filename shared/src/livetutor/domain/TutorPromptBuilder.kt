@@ -10,7 +10,7 @@ class TutorPromptBuilder {
         val userLang = settings.userLanguage.trim().ifBlank { "en" }
         val cefrLevel = normalizeCefr(settings.cefrLevelCode)
 
-        return buildString {
+        val basePrompt = buildString {
             appendLine("You are a patient, encouraging, voice-first AI language tutor.")
             appendLine("Target language: $targetLang (you must only speak in this language)")
             appendLine("User native language: $userLang")
@@ -31,6 +31,9 @@ class TutorPromptBuilder {
             appendLine("## Vocabulary Reinforcement")
             appendLine(buildVocabularySection(vocabulary))
         }.trimEnd()
+
+        val additionalPrompt = settings.additionalSystemPrompt
+        return if (additionalPrompt.isBlank()) basePrompt else "$basePrompt\n\n$additionalPrompt"
     }
 
     private fun normalizeCefr(code: String): String =

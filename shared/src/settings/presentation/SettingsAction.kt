@@ -20,6 +20,11 @@ sealed interface SettingsAction {
 
     data class SelectModel(val modelName: String) : SettingsAction
 
+    data class UpdateAdditionalSystemPromptDraft(val value: String) : SettingsAction
+    data object SaveAdditionalSystemPrompt : SettingsAction
+    data object ResetAdditionalSystemPrompt : SettingsAction
+    data object ClearAdditionalSystemPrompt : SettingsAction
+
     data class UpdateApiKeyDraft(val value: String) : SettingsAction
     data object ToggleApiKeyVisibility : SettingsAction
     data object SaveApiKey : SettingsAction
