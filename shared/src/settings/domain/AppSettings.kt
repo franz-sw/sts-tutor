@@ -9,8 +9,8 @@ data class AppSettings(
     val additionalSystemPrompt: String = DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
 ) {
     companion object {
-        const val DEFAULT_TARGET_LANGUAGE = "es"
-        const val DEFAULT_USER_LANGUAGE = "en"
+        const val DEFAULT_TARGET_LANGUAGE = "hu"
+        const val DEFAULT_USER_LANGUAGE = "de"
         const val DEFAULT_PROVIDER_ID = "grok_voice"
         const val DEFAULT_MODEL_NAME = "grok-voice-3.0"
         const val DEFAULT_ADDITIONAL_SYSTEM_PROMPT =
