@@ -3,6 +3,7 @@ package de.franzsw.ststutor.settings.presentation
 import de.franzsw.ststutor.core.usage.domain.ModelUsage
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
 import de.franzsw.ststutor.settings.domain.ProviderOption
 
@@ -31,4 +32,5 @@ data class SettingsUiState(
     val additionalSystemPrompt: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
     val additionalSystemPromptDraft: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
     val isSavingAdditionalSystemPrompt: Boolean = false,
+    val promptHistory: List<PromptHistoryEntry> = emptyList(),
 )

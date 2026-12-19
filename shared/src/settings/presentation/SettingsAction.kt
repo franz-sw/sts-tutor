@@ -24,6 +24,8 @@ sealed interface SettingsAction {
     data object SaveAdditionalSystemPrompt : SettingsAction
     data object ResetAdditionalSystemPrompt : SettingsAction
     data object ClearAdditionalSystemPrompt : SettingsAction
+    data class SelectPromptHistoryEntry(val id: String) : SettingsAction
+    data class DeletePromptHistoryEntry(val id: String) : SettingsAction
 
     data class UpdateApiKeyDraft(val value: String) : SettingsAction
     data object ToggleApiKeyVisibility : SettingsAction

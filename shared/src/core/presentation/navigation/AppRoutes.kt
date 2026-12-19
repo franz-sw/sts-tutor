@@ -21,6 +21,24 @@ data object VocabularyRoute : AppRoute
 @Serializable
 data object SettingsRoute : AppRoute
 
+@Serializable
+data object SettingsSetupRoute : AppRoute
+
+@Serializable
+data object SettingsPromptRoute : AppRoute
+
+@Serializable
+data object SettingsStatsRoute : AppRoute
+
+fun isSettingsDestination(route: NavKey?): Boolean = when (route) {
+    SettingsRoute,
+    SettingsSetupRoute,
+    SettingsPromptRoute,
+    SettingsStatsRoute,
+    -> true
+    else -> false
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 val navConfig: SavedStateConfiguration = SavedStateConfiguration {
     serializersModule = SerializersModule {

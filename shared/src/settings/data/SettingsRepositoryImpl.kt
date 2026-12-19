@@ -1,19 +1,26 @@
 package de.franzsw.ststutor.settings.data
 
+import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import de.franzsw.ststutor.settings.domain.SettingsState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlin.time.Clock
 
 class SettingsRepositoryImpl(
     private val localDataSource: SettingsLocalDataSource,
     private val credentialStore: SecureCredentialStore,
+    private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : SettingsRepository {
+
+    private var nextEntryCounter = 0L
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val settingsState: Flow<SettingsState> =
@@ -28,6 +35,9 @@ class SettingsRepositoryImpl(
                     }
             }
             .distinctUntilChanged()
+
+    override val promptHistory: Flow<List<PromptHistoryEntry>> =
+        localDataSource.promptHistory.distinctUntilChanged()
 
     override suspend fun updateTargetLanguage(language: String) {
         val trimmed = language.trim()
@@ -67,6 +77,28 @@ class SettingsRepositoryImpl(
 
     override suspend fun resetAdditionalSystemPrompt() {
         localDataSource.resetAdditionalSystemPrompt()
+    }
+
+    override suspend fun recordPromptHistory(text: String) {
+        if (text.isBlank() || text == AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT) return
+        val current = localDataSource.promptHistory.first()
+        val existing = current.firstOrNull { it.text == text }
+        val savedAt = nowEpochMs()
+        val entry = PromptHistoryEntry(
+            id = existing?.id ?: "$savedAt-${nextEntryCounter++}",
+            text = text,
+            savedAtEpochMs = savedAt,
+        )
+        val updated = listOf(entry) + current.filterNot { it.text == text }
+        localDataSource.savePromptHistory(updated)
+    }
+
+    override suspend fun deletePromptHistoryEntry(id: String) {
+        val current = localDataSource.promptHistory.first()
+        val updated = current.filterNot { it.id == id }
+        if (updated.size != current.size) {
+            localDataSource.savePromptHistory(updated)
+        }
     }
 
     override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {

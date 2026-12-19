@@ -4,7 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import de.franzsw.ststutor.settings.domain.AppSettings
+import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,6 +87,45 @@ class AndroidSettingsLocalDataSourceTest {
 
         assertEquals(emptyPreferences(), dataStore.data.value)
         assertEquals(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT, source.settings.first().additionalSystemPrompt)
+    }
+
+    @Test
+    fun promptHistorySurvivesDataStoreReopen() = runTest {
+        val directory = Files.createTempDirectory("app-settings-history-test").toFile()
+        val file = directory.resolve("history.preferences_pb")
+        val entries = listOf(
+            PromptHistoryEntry(id = "2", text = "Second", savedAtEpochMs = 2000L),
+            PromptHistoryEntry(id = "1", text = "First", savedAtEpochMs = 1000L),
+        )
+
+        try {
+            withDataStore(file) { source ->
+                assertEquals(emptyList(), source.promptHistory.first())
+                source.savePromptHistory(entries)
+                assertEquals(entries, source.promptHistory.first())
+            }
+            withDataStore(file) { source ->
+                assertEquals(entries, source.promptHistory.first())
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun malformedPromptHistoryJsonFallsBackToEmptyList() = runTest {
+        val dataStore = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(
+                preferencesOf(stringPreferencesKey("additional_system_prompt_history") to "{not valid json"),
+            )
+
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                return transform(data.value).also { data.value = it }
+            }
+        }
+        val source = AndroidSettingsLocalDataSource(dataStore)
+
+        assertEquals(emptyList(), source.promptHistory.first())
     }
 
     private suspend fun withDataStore(file: File, test: suspend (AndroidSettingsLocalDataSource) -> Unit) {

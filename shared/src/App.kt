@@ -19,6 +19,7 @@ import de.franzsw.ststutor.core.presentation.navigation.AppRoute
 import de.franzsw.ststutor.core.presentation.navigation.LiveTutorRoute
 import de.franzsw.ststutor.core.presentation.navigation.SettingsRoute
 import de.franzsw.ststutor.core.presentation.navigation.VocabularyRoute
+import de.franzsw.ststutor.core.presentation.navigation.isSettingsDestination
 import de.franzsw.ststutor.core.presentation.navigation.navConfig
 import de.franzsw.ststutor.core.presentation.navigation.selectTopLevelRoute
 import de.franzsw.ststutor.livetutor.presentation.livetutorEntries
@@ -51,8 +52,13 @@ fun App() {
             bottomBar = {
                 NavigationBar {
                     topLevelDestinations.forEach { destination ->
+                        val isSelected = if (destination.route == SettingsRoute) {
+                            isSettingsDestination(currentRoute)
+                        } else {
+                            currentRoute == destination.route
+                        }
                         NavigationBarItem(
-                            selected = currentRoute == destination.route,
+                            selected = isSelected,
                             onClick = { selectTopLevelRoute(backStack, destination.route) },
                             icon = {
                                 Text(

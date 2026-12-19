@@ -44,4 +44,25 @@ class AppRoutesTest {
         selectTopLevelRoute(backStack, SettingsRoute)
         assertEquals(SettingsRoute, backStack.lastOrNull())
     }
+
+    @Test
+    fun isSettingsDestinationCoversRootAndSubRoutes() {
+        assertTrue(isSettingsDestination(SettingsRoute))
+        assertTrue(isSettingsDestination(SettingsSetupRoute))
+        assertTrue(isSettingsDestination(SettingsPromptRoute))
+        assertTrue(isSettingsDestination(SettingsStatsRoute))
+        assertFalse(isSettingsDestination(LiveTutorRoute))
+        assertFalse(isSettingsDestination(VocabularyRoute))
+        assertFalse(isSettingsDestination(null))
+    }
+
+    @Test
+    fun selectingSettingsFromSubRouteResetsStackToRoot() {
+        val backStack = NavBackStack<NavKey>(SettingsRoute, SettingsSetupRoute)
+
+        val changed = selectTopLevelRoute(backStack, SettingsRoute)
+
+        assertTrue(changed)
+        assertEquals(listOf<NavKey>(SettingsRoute), backStack.toList())
+    }
 }

@@ -109,6 +109,14 @@ class SettingsViewModel(
                 }
             }
         }
+
+        viewModelScope.launch {
+            settingsRepository.promptHistory.collect { history ->
+                _uiState.update { current ->
+                    current.copy(promptHistory = history)
+                }
+            }
+        }
     }
 
     fun onAction(action: SettingsAction) {
@@ -330,11 +338,28 @@ class SettingsViewModel(
             }
 
             SettingsAction.SaveAdditionalSystemPrompt ->
-                commitAdditionalSystemPrompt(_uiState.value.additionalSystemPromptDraft.ifBlank { "" })
+                commitAdditionalSystemPrompt(
+                    promptOverride = _uiState.value.additionalSystemPromptDraft.ifBlank { "" },
+                    recordHistory = true,
+                )
 
             SettingsAction.ResetAdditionalSystemPrompt -> commitAdditionalSystemPrompt(promptOverride = null)
 
             SettingsAction.ClearAdditionalSystemPrompt -> commitAdditionalSystemPrompt(promptOverride = "")
+
+            is SettingsAction.SelectPromptHistoryEntry -> {
+                val entry = _uiState.value.promptHistory.firstOrNull { it.id == action.id } ?: return
+                commitAdditionalSystemPrompt(
+                    promptOverride = entry.text,
+                    recordHistory = false,
+                )
+            }
+
+            is SettingsAction.DeletePromptHistoryEntry -> {
+                viewModelScope.launch {
+                    settingsRepository.deletePromptHistoryEntry(action.id)
+                }
+            }
 
             is SettingsAction.UpdateApiKeyDraft -> {
                 _uiState.update {
@@ -417,7 +442,10 @@ class SettingsViewModel(
         }
     }
 
-    private fun commitAdditionalSystemPrompt(promptOverride: String?) {
+    private fun commitAdditionalSystemPrompt(
+        promptOverride: String?,
+        recordHistory: Boolean = false,
+    ) {
         if (_uiState.value.isSavingAdditionalSystemPrompt) return
 
         _uiState.update { it.copy(isSavingAdditionalSystemPrompt = true) }
@@ -427,6 +455,9 @@ class SettingsViewModel(
                     settingsRepository.resetAdditionalSystemPrompt()
                 } else {
                     settingsRepository.updateAdditionalSystemPrompt(promptOverride)
+                    if (recordHistory) {
+                        settingsRepository.recordPromptHistory(promptOverride)
+                    }
                 }
                 _uiState.update {
                     it.copy(

@@ -2,6 +2,7 @@ package de.franzsw.ststutor.settings.data
 
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,9 @@ class SettingsRepositoryImplTest {
 
     private class FakeSettingsLocalDataSource : SettingsLocalDataSource {
         private val state = MutableStateFlow(AppSettings())
+        private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
         override val settings: Flow<AppSettings> = state
+        override val promptHistory: Flow<List<PromptHistoryEntry>> = history
 
         override suspend fun updateTargetLanguage(language: String) {
             state.update { it.copy(targetLanguage = language) }
@@ -46,6 +49,10 @@ class SettingsRepositoryImplTest {
 
         override suspend fun resetAdditionalSystemPrompt() {
             updateAdditionalSystemPrompt(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
+        }
+
+        override suspend fun savePromptHistory(entries: List<PromptHistoryEntry>) {
+            history.value = entries
         }
 
         override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
@@ -160,5 +167,62 @@ class SettingsRepositoryImplTest {
         assertEquals(AppSettings.DEFAULT_USER_LANGUAGE, state.settings.userLanguage)
         assertEquals(AppSettings.DEFAULT_MODEL_NAME, state.settings.modelName)
         assertEquals(CefrLevel.C1, state.settings.cefrLevel)
+    }
+
+    @Test
+    fun recordPromptHistoryOrdersMostRecentFirstDeduplicatesAndIgnoresBlankOrDefault() = runTest {
+        var now = 1000L
+        val repository = SettingsRepositoryImpl(
+            localDataSource = FakeSettingsLocalDataSource(),
+            credentialStore = FakeSecureCredentialStore(),
+            nowEpochMs = { now },
+        )
+
+        repository.recordPromptHistory("   ")
+        repository.recordPromptHistory("")
+        repository.recordPromptHistory(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
+        assertEquals(emptyList(), repository.promptHistory.first())
+
+        now = 2000L
+        repository.recordPromptHistory("First prompt")
+        now = 3000L
+        repository.recordPromptHistory("Second prompt")
+
+        assertEquals(
+            listOf("Second prompt", "First prompt"),
+            repository.promptHistory.first().map { it.text },
+        )
+
+        now = 4000L
+        repository.recordPromptHistory("First prompt")
+
+        val deduplicated = repository.promptHistory.first()
+        assertEquals(listOf("First prompt", "Second prompt"), deduplicated.map { it.text })
+        assertEquals(4000L, deduplicated.first().savedAtEpochMs)
+    }
+
+    @Test
+    fun deletePromptHistoryEntryRemovesOnlyTargetEntry() = runTest {
+        var now = 1000L
+        val repository = SettingsRepositoryImpl(
+            localDataSource = FakeSettingsLocalDataSource(),
+            credentialStore = FakeSecureCredentialStore(),
+            nowEpochMs = { now },
+        )
+
+        now = 1000L
+        repository.recordPromptHistory("Prompt A")
+        now = 2000L
+        repository.recordPromptHistory("Prompt B")
+
+        val initial = repository.promptHistory.first()
+        val idToDelete = initial.first { it.text == "Prompt A" }.id
+
+        repository.deletePromptHistoryEntry(idToDelete)
+
+        assertEquals(
+            listOf("Prompt B"),
+            repository.promptHistory.first().map { it.text },
+        )
     }
 }

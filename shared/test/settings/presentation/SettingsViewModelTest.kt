@@ -5,6 +5,7 @@ import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguagePresets
+import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
 import de.franzsw.ststutor.settings.domain.ProviderOption
@@ -39,6 +40,7 @@ class SettingsViewModelTest {
     ) : SettingsRepository {
         private val appSettings = MutableStateFlow(initial)
         private val keys = MutableStateFlow<Map<String, String>>(emptyMap())
+        private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
 
         override val settingsState: Flow<SettingsState> = combine(appSettings, keys) { settings, keyMap ->
             SettingsState(
@@ -46,6 +48,7 @@ class SettingsViewModelTest {
                 hasApiKey = !keyMap[settings.providerId].isNullOrBlank(),
             )
         }
+        override val promptHistory: Flow<List<PromptHistoryEntry>> = history
 
         override suspend fun updateTargetLanguage(language: String) {
             appSettings.update { it.copy(targetLanguage = language) }
@@ -73,6 +76,21 @@ class SettingsViewModelTest {
 
         override suspend fun resetAdditionalSystemPrompt() {
             updateAdditionalSystemPrompt(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
+        }
+
+        override suspend fun recordPromptHistory(text: String) {
+            if (text.isBlank() || text == AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT) return
+            val existing = history.value.firstOrNull { it.text == text }
+            val entry = PromptHistoryEntry(
+                id = existing?.id ?: "fake-${history.value.size + 1}",
+                text = text,
+                savedAtEpochMs = (history.value.maxOfOrNull { it.savedAtEpochMs } ?: 0L) + 1L,
+            )
+            history.update { listOf(entry) + it.filterNot { item -> item.text == text } }
+        }
+
+        override suspend fun deletePromptHistoryEntry(id: String) {
+            history.update { it.filterNot { item -> item.id == id } }
         }
 
         override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
@@ -396,5 +414,75 @@ class SettingsViewModelTest {
         assertEquals(60L, viewModel.uiState.value.usageByModel.single().dailySeconds)
         assertEquals(300L, viewModel.uiState.value.usageByModel.single().monthlySeconds)
         assertEquals(900L, viewModel.uiState.value.usageByModel.single().totalSeconds)
+    }
+
+    @Test
+    fun savingCustomPromptRecordsHistoryWhileBlankClearAndResetDoNot() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        // Saving default prompt does not record
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        assertEquals(emptyList(), viewModel.uiState.value.promptHistory)
+
+        // Blank save does not record
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("   "))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        assertEquals(emptyList(), viewModel.uiState.value.promptHistory)
+
+        // Saving custom prompt records it
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("Focus on past tense"))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        assertEquals(listOf("Focus on past tense"), viewModel.uiState.value.promptHistory.map { it.text })
+
+        // Clear and Reset do not add entries
+        viewModel.onAction(SettingsAction.ClearAdditionalSystemPrompt)
+        viewModel.onAction(SettingsAction.ResetAdditionalSystemPrompt)
+        assertEquals(listOf("Focus on past tense"), viewModel.uiState.value.promptHistory.map { it.text })
+
+        // Saving another custom prompt puts it first, and re-saving moves existing to top without duplication
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("Use short sentences"))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        assertEquals(
+            listOf("Use short sentences", "Focus on past tense"),
+            viewModel.uiState.value.promptHistory.map { it.text },
+        )
+
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("Focus on past tense"))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        assertEquals(
+            listOf("Focus on past tense", "Use short sentences"),
+            viewModel.uiState.value.promptHistory.map { it.text },
+        )
+    }
+
+    @Test
+    fun selectingHistoryEntryAppliesImmediatelyAndDeletingPreservesActivePrompt() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("First custom prompt"))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+        viewModel.onAction(SettingsAction.UpdateAdditionalSystemPromptDraft("Second custom prompt"))
+        viewModel.onAction(SettingsAction.SaveAdditionalSystemPrompt)
+
+        val firstEntry = viewModel.uiState.value.promptHistory.first { it.text == "First custom prompt" }
+
+        // Select first entry -> updates active prompt & editor draft without reordering history
+        viewModel.onAction(SettingsAction.SelectPromptHistoryEntry(firstEntry.id))
+        assertEquals("First custom prompt", viewModel.uiState.value.additionalSystemPrompt)
+        assertEquals("First custom prompt", viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals("First custom prompt", repository.currentSettings().additionalSystemPrompt)
+        assertEquals(
+            listOf("Second custom prompt", "First custom prompt"),
+            viewModel.uiState.value.promptHistory.map { it.text },
+        )
+
+        // Delete the currently active entry -> removes from history, active prompt and editor stay unchanged
+        viewModel.onAction(SettingsAction.DeletePromptHistoryEntry(firstEntry.id))
+        assertEquals(listOf("Second custom prompt"), viewModel.uiState.value.promptHistory.map { it.text })
+        assertEquals("First custom prompt", viewModel.uiState.value.additionalSystemPrompt)
+        assertEquals("First custom prompt", viewModel.uiState.value.additionalSystemPromptDraft)
+        assertEquals("First custom prompt", repository.currentSettings().additionalSystemPrompt)
     }
 }

@@ -10,9 +10,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import java.io.IOException
 
 private val Context.appSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -45,6 +48,18 @@ class AndroidSettingsLocalDataSource internal constructor(
                 includeVocabularyInSession = prefs[KEY_INCLUDE_VOCABULARY_IN_SESSION]
                     ?: AppSettings.DEFAULT_INCLUDE_VOCABULARY_IN_SESSION,
             )
+        }
+
+    override val promptHistory: Flow<List<PromptHistoryEntry>> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            decodePromptHistory(prefs[KEY_ADDITIONAL_SYSTEM_PROMPT_HISTORY])
         }
 
     override suspend fun updateTargetLanguage(language: String) {
@@ -89,19 +104,38 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun savePromptHistory(entries: List<PromptHistoryEntry>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ADDITIONAL_SYSTEM_PROMPT_HISTORY] = json.encodeToString(entries)
+        }
+    }
+
     override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_INCLUDE_VOCABULARY_IN_SESSION] = enabled
         }
     }
 
+    private fun decodePromptHistory(raw: String?): List<PromptHistoryEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<PromptHistoryEntry>>(raw)
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+    }
+
     private companion object {
+        val json = Json { ignoreUnknownKeys = true }
         val KEY_TARGET_LANGUAGE = stringPreferencesKey("target_language")
         val KEY_USER_LANGUAGE = stringPreferencesKey("user_language")
         val KEY_CEFR_LEVEL = stringPreferencesKey("cefr_level")
         val KEY_PROVIDER_ID = stringPreferencesKey("provider_id")
         val KEY_MODEL_NAME = stringPreferencesKey("model_name")
         val KEY_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("additional_system_prompt")
+        val KEY_ADDITIONAL_SYSTEM_PROMPT_HISTORY = stringPreferencesKey("additional_system_prompt_history")
         val KEY_INCLUDE_VOCABULARY_IN_SESSION = booleanPreferencesKey("include_vocabulary_in_session")
     }
 }
