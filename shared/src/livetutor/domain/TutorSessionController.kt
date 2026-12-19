@@ -297,13 +297,22 @@ class TutorSessionController(
             if (startedAt != null && !model.isNullOrBlank()) {
                 val elapsedSeconds = (nowProvider() - startedAt).inWholeSeconds
                 if (elapsedSeconds > 0L) {
-                    runCatching { usagePort?.addUsage(model, elapsedSeconds) }
+                    try {
+                        usagePort?.addUsage(model, elapsedSeconds)
+                    } catch (_: Throwable) {
+                    }
                 }
             }
             if (session != null) {
-                runCatching { session.disconnect() }
+                try {
+                    session.disconnect()
+                } catch (_: Throwable) {
+                }
             }
-            runCatching { audioController.stop() }
+            try {
+                audioController.stop()
+            } catch (_: Throwable) {
+            }
         }
     }
 
