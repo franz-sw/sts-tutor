@@ -1,0 +1,263 @@
+package de.franzsw.ststutor.livetutor.data
+
+import de.franzsw.ststutor.livetutor.domain.AudioFormat
+import de.franzsw.ststutor.livetutor.domain.PcmEncoding
+import de.franzsw.ststutor.livetutor.domain.ToolDefinition
+import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+@OptIn(ExperimentalSerializationApi::class)
+internal val openAiJson: Json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = false
+}
+
+// --- Client -> Server events (OpenAI GA Realtime API) ---
+
+@Serializable
+internal data class OpenAiSessionUpdateEvent(
+    val type: String = "session.update",
+    val session: OpenAiSessionConfig,
+)
+
+@Serializable
+internal data class OpenAiSessionConfig(
+    val type: String = "realtime",
+    val instructions: String,
+    val audio: OpenAiAudioConfig,
+    val tools: List<OpenAiToolDefinition> = emptyList(),
+)
+
+@Serializable
+internal data class OpenAiAudioConfig(
+    val input: OpenAiAudioInputConfig,
+    val output: OpenAiAudioOutputConfig,
+)
+
+@Serializable
+internal data class OpenAiAudioInputConfig(
+    val format: OpenAiAudioFormat,
+    @SerialName("turn_detection")
+    val turnDetection: OpenAiTurnDetection = OpenAiTurnDetection(),
+)
+
+@Serializable
+internal data class OpenAiAudioOutputConfig(
+    val format: OpenAiAudioFormat,
+    val voice: String? = null,
+)
+
+@Serializable
+internal data class OpenAiAudioFormat(
+    val type: String = "audio/pcm",
+    val rate: Int = AudioFormat.DEFAULT_SAMPLE_RATE_HZ,
+)
+
+@Serializable
+internal data class OpenAiTurnDetection(
+    val type: String = "server_vad",
+)
+
+@Serializable
+internal data class OpenAiToolDefinition(
+    val type: String = "function",
+    val name: String,
+    val description: String,
+    val parameters: JsonObject,
+)
+
+@Serializable
+internal data class OpenAiInputAudioBufferAppendEvent(
+    val type: String = "input_audio_buffer.append",
+    val audio: String,
+)
+
+@Serializable
+internal data class OpenAiConversationItemCreateEvent(
+    val type: String = "conversation.item.create",
+    val item: OpenAiFunctionCallOutputItem,
+)
+
+@Serializable
+internal data class OpenAiFunctionCallOutputItem(
+    val type: String = "function_call_output",
+    @SerialName("call_id")
+    val callId: String,
+    val output: String,
+)
+
+@Serializable
+internal data class OpenAiResponseCreateEvent(
+    val type: String = "response.create",
+)
+
+@Serializable
+internal data class OpenAiResponseCancelEvent(
+    val type: String = "response.cancel",
+)
+
+// --- Server -> Client payloads ---
+
+@Serializable
+internal data class OpenAiServerTypeEnvelope(
+    val type: String,
+)
+
+@Serializable
+internal data class OpenAiAudioDeltaPayload(
+    val type: String = "",
+    val delta: String = "",
+    @SerialName("response_id")
+    val responseId: String? = null,
+    @SerialName("item_id")
+    val itemId: String? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseDonePayload(
+    val type: String = "",
+    @SerialName("response_id")
+    val responseId: String? = null,
+)
+
+@Serializable
+internal data class OpenAiFunctionCallDonePayload(
+    val type: String = "",
+    @SerialName("call_id")
+    val callId: String = "",
+    val name: String = "",
+    val arguments: String = "{}",
+)
+
+@Serializable
+internal data class OpenAiErrorPayload(
+    val type: String = "",
+    val error: OpenAiErrorDetail? = null,
+)
+
+@Serializable
+internal data class OpenAiErrorDetail(
+    val type: String? = null,
+    val code: String? = null,
+    val message: String? = null,
+)
+
+internal sealed interface OpenAiServerEvent {
+    data class AudioDelta(
+        val deltaBase64: String,
+        val responseId: String? = null,
+    ) : OpenAiServerEvent
+
+    data class AudioDone(
+        val responseId: String? = null,
+    ) : OpenAiServerEvent
+
+    data object ResponseDone : OpenAiServerEvent
+
+    data object SpeechStarted : OpenAiServerEvent
+
+    data object SpeechStopped : OpenAiServerEvent
+
+    data class FunctionCallDone(
+        val callId: String,
+        val name: String,
+        val argumentsJson: String,
+    ) : OpenAiServerEvent
+
+    data class Error(
+        val message: String,
+        val code: String? = null,
+        val errorType: String? = null,
+    ) : OpenAiServerEvent
+
+    data class Unknown(
+        val type: String,
+    ) : OpenAiServerEvent
+}
+
+internal fun parseOpenAiServerEvent(rawJson: String): OpenAiServerEvent {
+    val envelope = openAiJson.decodeFromString<OpenAiServerTypeEnvelope>(rawJson)
+    return when (envelope.type) {
+        "response.output_audio.delta",
+        "response.audio.delta",
+        -> {
+            val payload = openAiJson.decodeFromString<OpenAiAudioDeltaPayload>(rawJson)
+            OpenAiServerEvent.AudioDelta(
+                deltaBase64 = payload.delta,
+                responseId = payload.responseId,
+            )
+        }
+
+        "response.output_audio.done",
+        "response.audio.done",
+        -> {
+            val payload = openAiJson.decodeFromString<OpenAiResponseDonePayload>(rawJson)
+            OpenAiServerEvent.AudioDone(responseId = payload.responseId)
+        }
+
+        "response.done" -> OpenAiServerEvent.ResponseDone
+        "input_audio_buffer.speech_started" -> OpenAiServerEvent.SpeechStarted
+        "input_audio_buffer.speech_stopped" -> OpenAiServerEvent.SpeechStopped
+
+        "response.function_call_arguments.done" -> {
+            val payload = openAiJson.decodeFromString<OpenAiFunctionCallDonePayload>(rawJson)
+            OpenAiServerEvent.FunctionCallDone(
+                callId = payload.callId,
+                name = payload.name,
+                argumentsJson = payload.arguments,
+            )
+        }
+
+        "error" -> {
+            val payload = openAiJson.decodeFromString<OpenAiErrorPayload>(rawJson)
+            OpenAiServerEvent.Error(
+                message = payload.error?.message ?: "Unknown OpenAI Realtime error",
+                code = payload.error?.code,
+                errorType = payload.error?.type,
+            )
+        }
+
+        else -> OpenAiServerEvent.Unknown(type = envelope.type)
+    }
+}
+
+internal fun VoiceSessionConfig.toOpenAiSessionUpdateEvent(): OpenAiSessionUpdateEvent {
+    val format = audioFormat.toOpenAiAudioFormat()
+    return OpenAiSessionUpdateEvent(
+        session = OpenAiSessionConfig(
+            type = "realtime",
+            instructions = systemInstructions,
+            audio = OpenAiAudioConfig(
+                input = OpenAiAudioInputConfig(
+                    format = format,
+                    turnDetection = OpenAiTurnDetection(type = "server_vad"),
+                ),
+                output = OpenAiAudioOutputConfig(
+                    format = format,
+                    voice = voiceId?.takeIf { it.isNotBlank() },
+                ),
+            ),
+            tools = tools.map { it.toOpenAiToolDefinition() },
+        ),
+    )
+}
+
+internal fun AudioFormat.toOpenAiAudioFormat(): OpenAiAudioFormat = when (encoding) {
+    PcmEncoding.PCM_16BIT -> OpenAiAudioFormat(
+        type = "audio/pcm",
+        rate = sampleRateHz,
+    )
+}
+
+internal fun ToolDefinition.toOpenAiToolDefinition(): OpenAiToolDefinition =
+    OpenAiToolDefinition(
+        type = "function",
+        name = name,
+        description = description,
+        parameters = parameters,
+    )
