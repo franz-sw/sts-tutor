@@ -16,8 +16,29 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AndroidSettingsLocalDataSourceTest {
+    @Test
+    fun includeVocabularyInSessionDefaultsToTrueAndFalseSurvivesReopen() = runTest {
+        val directory = Files.createTempDirectory("app-settings-vocabulary-test").toFile()
+        val file = directory.resolve("vocabulary.preferences_pb")
+
+        try {
+            withDataStore(file) { source ->
+                assertTrue(source.settings.first().includeVocabularyInSession)
+                source.updateIncludeVocabularyInSession(false)
+                assertFalse(source.settings.first().includeVocabularyInSession)
+            }
+            withDataStore(file) { source ->
+                assertFalse(source.settings.first().includeVocabularyInSession)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun customAndEmptyPromptsSurviveDataStoreReopen() = runTest {
         val directory = Files.createTempDirectory("app-settings-test").toFile()

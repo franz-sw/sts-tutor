@@ -11,20 +11,55 @@ class TutorPromptBuilderTest {
     private val builder = TutorPromptBuilder()
 
     @Test
-    fun nonBlankAdditionalInstructionsFollowTheCompleteBasePromptVerbatim() {
+    fun nonBlankAdditionalInstructionsFollowTheCompleteBasePromptVerbatimInBothVocabularyModes() {
         val settings = TutorSessionSettings("es", "en", "B1", "grok_voice", "grok-voice-3.0", "secret")
         val vocabulary = TutorSessionVocabulary(
             activeTargeting = listOf(TutorVocabularyEntry("1", "madrugar", "to wake up early", 1)),
         )
-        val basePrompt = builder.build(settings, vocabulary)
 
-        for (additionalPrompt in listOf(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT, "  First line\nSecond line  ")) {
+        for (includeVocabulary in listOf(true, false)) {
+            val modeSettings = settings.copy(includeVocabularyInSession = includeVocabulary)
+            val basePrompt = builder.build(modeSettings, vocabulary)
+
+            for (additionalPrompt in listOf(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT, "  First line\nSecond line  ")) {
+                assertEquals(
+                    "$basePrompt\n\n$additionalPrompt",
+                    builder.build(modeSettings.copy(additionalSystemPrompt = additionalPrompt), vocabulary),
+                )
+            }
             assertEquals(
-                "$basePrompt\n\n$additionalPrompt",
-                builder.build(settings.copy(additionalSystemPrompt = additionalPrompt), vocabulary),
+                basePrompt,
+                builder.build(modeSettings.copy(additionalSystemPrompt = " \n\t"), vocabulary),
             )
         }
-        assertEquals(basePrompt, builder.build(settings.copy(additionalSystemPrompt = " \n\t"), vocabulary))
+    }
+
+    @Test
+    fun vocabularyDisabledPromptOmitsVocabularyGuidanceAndToolNames() {
+        val prompt = builder.build(
+            settings = TutorSessionSettings(
+                targetLanguage = "es",
+                userLanguage = "en",
+                cefrLevelCode = "B1",
+                providerId = "grok_voice",
+                modelName = "grok-voice-3.0",
+                apiKey = "secret",
+                includeVocabularyInSession = false,
+            ),
+            vocabulary = TutorSessionVocabulary(
+                activeTargeting = listOf(
+                    TutorVocabularyEntry("1", "madrugar", "to wake up early", 1),
+                ),
+            ),
+        )
+
+        assertContains(prompt, "## Conversation Rules")
+        assertFalse(prompt.contains("## Conversation & Unknown Vocabulary Rules"))
+        assertFalse(prompt.contains("## Vocabulary Reinforcement"))
+        assertFalse(prompt.contains("save_unknown_vocabulary"))
+        assertFalse(prompt.contains("log_vocabulary_practice"))
+        assertFalse(prompt.contains("madrugar"))
+        assertContains(prompt, "report_minor_issue")
     }
 
     @Test

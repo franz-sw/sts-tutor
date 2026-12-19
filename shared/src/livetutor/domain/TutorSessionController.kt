@@ -82,11 +82,15 @@ class TutorSessionController(
             return
         }
 
-        val vocabulary = try {
-            vocabularyPort.getSessionVocabulary(settings.targetLanguage)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        val vocabulary = if (settings.includeVocabularyInSession) {
+            try {
+                vocabularyPort.getSessionVocabulary(settings.targetLanguage)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                TutorSessionVocabulary()
+            }
+        } else {
             TutorSessionVocabulary()
         }
 
@@ -97,7 +101,7 @@ class TutorSessionController(
                 apiKey = settings.apiKey.orEmpty(),
                 systemInstructions = instructions,
                 language = settings.targetLanguage,
-                tools = TutorTools.definitions,
+                tools = TutorTools.definitionsFor(settings.includeVocabularyInSession),
             ),
         )
         currentSession = session
@@ -153,6 +157,7 @@ class TutorSessionController(
                 connectionState = TutorConnectionState.DISCONNECTED,
                 isAssistantSpeaking = false,
                 isUserSpeaking = false,
+                sessionStartedAtEpochMs = null,
             )
         }
     }
@@ -183,7 +188,9 @@ class TutorSessionController(
         when (event) {
             is VoiceSessionEvent.Connected -> {
                 if (connectedAt == null) {
-                    connectedAt = nowProvider()
+                    val now = nowProvider()
+                    connectedAt = now
+                    _uiState.update { it.copy(sessionStartedAtEpochMs = now.toEpochMilliseconds()) }
                 }
                 _uiState.update {
                     it.copy(
@@ -200,6 +207,7 @@ class TutorSessionController(
                         connectionState = TutorConnectionState.DISCONNECTED,
                         isAssistantSpeaking = false,
                         isUserSpeaking = false,
+                        sessionStartedAtEpochMs = null,
                     )
                 }
             }
@@ -265,6 +273,7 @@ class TutorSessionController(
                             isAssistantSpeaking = false,
                             isUserSpeaking = false,
                             errorMessage = event.message,
+                            sessionStartedAtEpochMs = null,
                         )
                     }
                 }

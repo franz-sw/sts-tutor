@@ -76,6 +76,7 @@ class LiveTutorViewModel(
             modelName = settings.modelName,
             dailyUsageSeconds = dailySeconds,
             isConfigured = isConfigured,
+            includeVocabularyInSession = settings.includeVocabularyInSession,
             connectionState = sessionState.connectionState,
             voiceVisualState = mapVoiceVisualState(sessionState),
             isMuted = sessionState.isMuted,
@@ -86,6 +87,7 @@ class LiveTutorViewModel(
             errorMessage = sessionState.errorMessage,
             permissionErrorMessage = permission.errorMessage,
             isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
+            sessionStartedAtEpochMs = sessionState.sessionStartedAtEpochMs,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -182,6 +184,12 @@ class LiveTutorViewModel(
 
             is LiveTutorAction.ClearPermissionError -> {
                 permissionState.value = PermissionBannerState()
+            }
+
+            is LiveTutorAction.SetIncludeVocabularyInSession -> {
+                viewModelScope.launch {
+                    settingsPort.updateIncludeVocabularyInSession(action.enabled)
+                }
             }
         }
     }

@@ -69,6 +69,10 @@ class SettingsRepositoryImpl(
         localDataSource.resetAdditionalSystemPrompt()
     }
 
+    override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
+        localDataSource.updateIncludeVocabularyInSession(enabled)
+    }
+
     override suspend fun saveApiKey(providerId: String, apiKey: String) {
         val trimmedProvider = providerId.trim()
         val trimmedKey = apiKey.trim()

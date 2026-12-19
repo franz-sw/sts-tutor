@@ -31,4 +31,5 @@ data class TutorSessionUiState(
     val minorIssues: List<MinorIssueFeedback> = emptyList(),
     val vocabularyNotifications: List<VocabularyActivityNotification> = emptyList(),
     val errorMessage: String? = null,
+    val sessionStartedAtEpochMs: Long? = null,
 )

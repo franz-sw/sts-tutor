@@ -7,6 +7,7 @@ data class AppSettings(
     val providerId: String = DEFAULT_PROVIDER_ID,
     val modelName: String = DEFAULT_MODEL_NAME,
     val additionalSystemPrompt: String = DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+    val includeVocabularyInSession: Boolean = DEFAULT_INCLUDE_VOCABULARY_IN_SESSION,
 ) {
     companion object {
         const val DEFAULT_TARGET_LANGUAGE = "hu"
@@ -15,5 +16,6 @@ data class AppSettings(
         const val DEFAULT_MODEL_NAME = "grok-voice-3.0"
         const val DEFAULT_ADDITIONAL_SYSTEM_PROMPT =
             "If the user opens with a specific topic, address it immediately without an introduction or opening remarks."
+        const val DEFAULT_INCLUDE_VOCABULARY_IN_SESSION = true
     }
 }

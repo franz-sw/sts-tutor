@@ -19,17 +19,25 @@ class TutorPromptBuilder {
             appendLine("## CEFR Calibration ($cefrLevel)")
             appendLine(cefrGuidelines(cefrLevel, targetLang, userLang))
             appendLine()
-            appendLine("## Conversation & Unknown Vocabulary Rules")
+            if (settings.includeVocabularyInSession) {
+                appendLine("## Conversation & Unknown Vocabulary Rules")
+            } else {
+                appendLine("## Conversation Rules")
+            }
             appendLine("- Conduct the conversation in $targetLang at the $cefrLevel level.")
             appendLine("- Keep responses concise and natural for spoken voice dialogue; ask one clear follow-up question at a time.")
-            appendLine("- When the user encounters or asks about an unknown word in $targetLang, explain only in $targetLang, and if it's an actual $targetLang vocable, immediately persist it by calling the `save_unknown_vocabulary` tool.")
+            if (settings.includeVocabularyInSession) {
+                appendLine("- When the user encounters or asks about an unknown word in $targetLang, explain only in $targetLang, and if it's an actual $targetLang vocable, immediately persist it by calling the `save_unknown_vocabulary` tool.")
+            }
             appendLine()
             appendLine("## Error Correction Rules (Major vs. Minor)")
             appendLine("- Major errors (comprehension-blocking mistakes or major grammar breakdowns): correct verbally in a friendly, supportive way during conversation.")
             appendLine("- Minor errors (non-blocking slips in gender, articles, prepositions, conjugation, or word choice): DO NOT interrupt or mention them verbally. Instead, silently invoke `report_minor_issue` with `userUtterance`, `correctedUtterance`, `explanationInUserLanguage` (written in $userLang), and `category`. Continue the conversation smoothly.")
-            appendLine()
-            appendLine("## Vocabulary Reinforcement")
-            appendLine(buildVocabularySection(vocabulary))
+            if (settings.includeVocabularyInSession) {
+                appendLine()
+                appendLine("## Vocabulary Reinforcement")
+                appendLine(buildVocabularySection(vocabulary))
+            }
         }.trimEnd()
 
         val additionalPrompt = settings.additionalSystemPrompt

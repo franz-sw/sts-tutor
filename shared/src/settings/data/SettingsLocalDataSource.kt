@@ -14,4 +14,5 @@ interface SettingsLocalDataSource {
     suspend fun updateModelName(modelName: String)
     suspend fun updateAdditionalSystemPrompt(prompt: String)
     suspend fun resetAdditionalSystemPrompt()
+    suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
 }

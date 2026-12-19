@@ -12,4 +12,5 @@ sealed interface LiveTutorAction {
     data object DismissVocabularyBanner : LiveTutorAction
     data class AudioPermissionResult(val permissionState: AudioPermissionState) : LiveTutorAction
     data object ClearPermissionError : LiveTutorAction
+    data class SetIncludeVocabularyInSession(val enabled: Boolean) : LiveTutorAction
 }

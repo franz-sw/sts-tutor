@@ -7,11 +7,11 @@ Manages tutor preferences (target language, user native language, CEFR level, sp
 ## Requirements
 
 ### Requirement: Tutor settings data model and defaults
-The system SHALL define a platform-agnostic `AppSettings` model containing `targetLanguage`, `userLanguage`, `cefrLevel` (`A1`, `A2`, `B1`, `B2`, `C1`, `C2`), `providerId`, and `modelName`, with defaults of `B1` for `cefrLevel`, `grok_voice` for `providerId`, and `grok-voice-3.0` for `modelName`.
+The system SHALL define a platform-agnostic `AppSettings` model containing `targetLanguage`, `userLanguage`, `cefrLevel` (`A1`, `A2`, `B1`, `B2`, `C1`, `C2`), `providerId`, `modelName`, and `includeVocabularyInSession`, with defaults of `B1` for `cefrLevel`, `grok_voice` for `providerId`, `grok-voice-3.0` for `modelName`, and `true` for `includeVocabularyInSession`.
 
 #### Scenario: Initial settings use safe defaults
 - **WHEN** the application starts with no previously saved preferences
-- **THEN** the active settings report `cefrLevel` as `B1`, `providerId` as `grok_voice`, and `modelName` as `grok-voice-3.0`
+- **THEN** the active settings report `cefrLevel` as `B1`, `providerId` as `grok_voice`, `modelName` as `grok-voice-3.0`, and `includeVocabularyInSession` as `true`
 
 ### Requirement: Target and user language configuration with preset and custom ISO support
 The system SHALL allow users to select both `targetLanguage` (language being learned) and `userLanguage` (native/interface language for error explanations and fallback teaching) from curated presets (including English, Hungarian, Spanish, French, and German) or by entering a custom language name or ISO code.
@@ -44,11 +44,15 @@ The system SHALL allow users to select any CEFR level from `A1` through `C2`, se
 - **THEN** the system offers only that provider's supported models, and resets `modelName` to that provider's default when the current model is not supported
 
 ### Requirement: Non-sensitive settings persistence across restarts
-The system SHALL persist non-sensitive `AppSettings` fields locally on Android so that saved preferences survive application restarts without storing API credentials in the non-sensitive preferences store.
+The system SHALL persist non-sensitive `AppSettings` fields, including `includeVocabularyInSession`, locally on Android so that saved preferences survive application restarts without storing API credentials in the non-sensitive preferences store.
 
 #### Scenario: Saved preferences survive process restart
 - **WHEN** the user saves `targetLanguage`, `userLanguage`, `cefrLevel`, `providerId`, and `modelName` and restarts the application
 - **THEN** the repository emits the previously saved `AppSettings` values upon startup
+
+#### Scenario: Vocabulary inclusion choice survives process restart
+- **WHEN** the user sets `includeVocabularyInSession` to `false` and restarts the application
+- **THEN** the repository emits `includeVocabularyInSession` as `false` upon startup
 
 ### Requirement: Reactive SettingsState with computed session readiness
 The system SHALL expose a reactive `Flow<SettingsState>` containing the current `AppSettings`, credential presence status for the active `providerId`, and a computed `isReadyForSession` boolean that is `true` only when `targetLanguage`, `userLanguage`, `providerId`, and `modelName` are non-blank and a non-empty API key is stored for the active `providerId`.

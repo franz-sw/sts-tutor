@@ -3,6 +3,7 @@ package de.franzsw.ststutor.settings.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -41,6 +42,8 @@ class AndroidSettingsLocalDataSource internal constructor(
                 modelName = prefs[KEY_MODEL_NAME] ?: AppSettings.DEFAULT_MODEL_NAME,
                 additionalSystemPrompt = prefs[KEY_ADDITIONAL_SYSTEM_PROMPT]
                     ?: AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+                includeVocabularyInSession = prefs[KEY_INCLUDE_VOCABULARY_IN_SESSION]
+                    ?: AppSettings.DEFAULT_INCLUDE_VOCABULARY_IN_SESSION,
             )
         }
 
@@ -86,6 +89,12 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_INCLUDE_VOCABULARY_IN_SESSION] = enabled
+        }
+    }
+
     private companion object {
         val KEY_TARGET_LANGUAGE = stringPreferencesKey("target_language")
         val KEY_USER_LANGUAGE = stringPreferencesKey("user_language")
@@ -93,5 +102,6 @@ class AndroidSettingsLocalDataSource internal constructor(
         val KEY_PROVIDER_ID = stringPreferencesKey("provider_id")
         val KEY_MODEL_NAME = stringPreferencesKey("model_name")
         val KEY_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("additional_system_prompt")
+        val KEY_INCLUDE_VOCABULARY_IN_SESSION = booleanPreferencesKey("include_vocabulary_in_session")
     }
 }

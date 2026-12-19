@@ -84,6 +84,9 @@ object TutorTools {
         reportMinorIssueDefinition,
     )
 
+    fun definitionsFor(includeVocabulary: Boolean): List<ToolDefinition> =
+        if (includeVocabulary) definitions else listOf(reportMinorIssueDefinition)
+
     private fun objectSchema(
         properties: Map<String, JsonObject>,
         required: List<String>,

@@ -10,6 +10,7 @@ data class TutorSessionSettings(
     val modelName: String,
     val apiKey: String?,
     val additionalSystemPrompt: String = "",
+    val includeVocabularyInSession: Boolean = true,
 )
 
 data class TutorVocabularyEntry(
@@ -39,6 +40,7 @@ data class TutorPracticeOutcome(
 interface TutorSettingsPort {
     suspend fun getCurrentSettings(): TutorSessionSettings
     fun observeSettings(): Flow<TutorSessionSettings>
+    suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
 }
 
 interface TutorVocabularyPort {

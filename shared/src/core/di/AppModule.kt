@@ -52,6 +52,7 @@ val appModule = module {
                     modelName = settings.modelName,
                     apiKey = apiKey,
                     additionalSystemPrompt = settings.additionalSystemPrompt,
+                    includeVocabularyInSession = settings.includeVocabularyInSession,
                 )
             }
 
@@ -72,9 +73,14 @@ val appModule = module {
                             modelName = settings.modelName,
                             apiKey = apiKey,
                             additionalSystemPrompt = settings.additionalSystemPrompt,
+                            includeVocabularyInSession = settings.includeVocabularyInSession,
                         )
                     }
                     .distinctUntilChanged()
+
+            override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
+                settingsRepository.updateIncludeVocabularyInSession(enabled)
+            }
         }
     }
     single<TutorVocabularyPort> {

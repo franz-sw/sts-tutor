@@ -174,6 +174,43 @@ class TutorToolExecutorTest {
     }
 
     @Test
+    fun vocabularyToolsAreRejectedWithoutPortWritesWhenDisabled() = runTest {
+        val fakePort = FakeTutorVocabularyPort()
+        val executor = TutorToolExecutor(vocabularyPort = fakePort)
+        val disabledSettings = defaultSettings.copy(includeVocabularyInSession = false)
+        val activities = mutableListOf<VocabularyActivityNotification>()
+
+        val saveResult = executor.execute(
+            request = ToolCallRequest(
+                callId = "call-disabled-save",
+                name = TutorTools.SAVE_UNKNOWN_VOCABULARY,
+                argumentsJson = """{"term":"madrugar","explanation":"to wake up early"}""",
+            ),
+            settings = disabledSettings,
+            onMinorIssue = {},
+            onVocabularyActivity = { activities.add(it) },
+        )
+        val practiceResult = executor.execute(
+            request = ToolCallRequest(
+                callId = "call-disabled-practice",
+                name = TutorTools.LOG_VOCABULARY_PRACTICE,
+                argumentsJson = """{"term":"madrugar"}""",
+            ),
+            settings = disabledSettings,
+            onMinorIssue = {},
+            onVocabularyActivity = { activities.add(it) },
+        )
+
+        assertTrue(saveResult.isError)
+        assertTrue(practiceResult.isError)
+        assertContains(saveResult.outputJson, "disabled")
+        assertContains(practiceResult.outputJson, "disabled")
+        assertTrue(fakePort.addedWords.isEmpty())
+        assertEquals(0, fakePort.recordPracticeCalls)
+        assertTrue(activities.isEmpty())
+    }
+
+    @Test
     fun unknownToolNameReturnsErrorResult() = runTest {
         val executor = TutorToolExecutor(vocabularyPort = FakeTutorVocabularyPort())
 
@@ -203,6 +240,8 @@ class TutorToolExecutorTest {
         )
 
         val addedWords = mutableListOf<AddedWord>()
+        var recordPracticeCalls: Int = 0
+            private set
 
         override suspend fun getSessionVocabulary(targetLanguage: String): TutorSessionVocabulary =
             TutorSessionVocabulary()
@@ -227,6 +266,7 @@ class TutorToolExecutorTest {
             targetLanguage: String,
             contextNote: String?,
         ): TutorPracticeOutcome? {
+            recordPracticeCalls++
             val queue = initialOutcomes[term.trim().lowercase()] ?: return null
             if (queue.isEmpty()) return null
             return queue.removeAt(0)

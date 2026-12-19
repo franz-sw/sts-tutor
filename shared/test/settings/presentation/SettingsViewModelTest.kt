@@ -75,6 +75,10 @@ class SettingsViewModelTest {
             updateAdditionalSystemPrompt(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
         }
 
+        override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
+            appSettings.update { it.copy(includeVocabularyInSession = enabled) }
+        }
+
         override suspend fun saveApiKey(providerId: String, apiKey: String) {
             keys.update { it + (providerId to apiKey) }
         }

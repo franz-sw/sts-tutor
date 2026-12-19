@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
@@ -37,7 +39,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +67,8 @@ import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.MinorIssueFeedback
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
 import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
+import kotlinx.coroutines.delay
+import kotlin.time.Clock
 import org.koin.compose.viewmodel.koinViewModel
 
 fun EntryProviderScope<NavKey>.livetutorEntries(
@@ -121,6 +129,14 @@ fun LiveTutorScreen(
     onNavigateToSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val minorIssuesListState = rememberLazyListState()
+    val newestMinorIssueId = state.visibleMinorIssues.firstOrNull()?.id
+    LaunchedEffect(newestMinorIssueId) {
+        if (newestMinorIssueId != null) {
+            minorIssuesListState.animateScrollToItem(0)
+        }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
     ) {
@@ -195,6 +211,7 @@ fun LiveTutorScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
+                state = minorIssuesListState,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 56.dp),
             ) {
@@ -538,6 +555,14 @@ private fun VoiceStatusSection(
                 textAlign = TextAlign.Center,
             )
 
+            if (isActiveSession) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SessionElapsedCounter(
+                    sessionStartedAtEpochMs = state.sessionStartedAtEpochMs,
+                    connectionState = state.connectionState,
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(
@@ -581,8 +606,54 @@ private fun VoiceStatusSection(
                     }
                 }
             }
+
+            if (!isActiveSession) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(
+                        checked = state.includeVocabularyInSession,
+                        onCheckedChange = { enabled ->
+                            onAction(LiveTutorAction.SetIncludeVocabularyInSession(enabled))
+                        },
+                    )
+                    Text(
+                        text = "Include vocabulary in this session",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun SessionElapsedCounter(
+    sessionStartedAtEpochMs: Long?,
+    connectionState: TutorConnectionState,
+    modifier: Modifier = Modifier,
+) {
+    var nowEpochMs by remember { mutableStateOf(Clock.System.now().toEpochMilliseconds()) }
+    LaunchedEffect(sessionStartedAtEpochMs, connectionState) {
+        while (true) {
+            nowEpochMs = Clock.System.now().toEpochMilliseconds()
+            delay(1_000L)
+        }
+    }
+    val elapsedSeconds = if (sessionStartedAtEpochMs == null) {
+        0L
+    } else {
+        ((nowEpochMs - sessionStartedAtEpochMs) / 1_000L).coerceAtLeast(0L)
+    }
+    Text(
+        text = formatUsageDuration(elapsedSeconds),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 @Composable

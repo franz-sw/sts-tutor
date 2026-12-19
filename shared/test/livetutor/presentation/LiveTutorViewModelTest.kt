@@ -239,6 +239,34 @@ class LiveTutorViewModelTest {
     }
 
     @Test
+    fun includeVocabularyInSessionReflectsSettingsAndPersistsThroughPort() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val persistedValues = mutableListOf<Boolean>()
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = FakeSpeechToSpeechProvider(id = "grok_voice"),
+            audio = FakeAudioController(),
+            onIncludeVocabularyUpdate = { persistedValues += it },
+        )
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.includeVocabularyInSession)
+
+        settingsFlow.value = settingsFlow.value.copy(includeVocabularyInSession = false)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.includeVocabularyInSession)
+
+        viewModel.onAction(LiveTutorAction.SetIncludeVocabularyInSession(true))
+        advanceUntilIdle()
+
+        assertEquals(listOf(true), persistedValues)
+        assertTrue(viewModel.uiState.value.includeVocabularyInSession)
+
+        collectorJob.cancel()
+    }
+
+    @Test
     fun lifecycleCallbacksStopActiveSessionAndPermissionResultHandlesDenials() = runTest {
         val settingsFlow = MutableStateFlow(defaultSettings())
         val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
@@ -327,10 +355,15 @@ class LiveTutorViewModelTest {
         usagePort: TutorUsagePort? = null,
         bannerAutoDismissDelayMs: Long = 3_500L,
         idGenerator: () -> String = { "id-1" },
+        onIncludeVocabularyUpdate: ((Boolean) -> Unit)? = null,
     ): LiveTutorViewModel {
         val settingsPort = object : TutorSettingsPort {
             override suspend fun getCurrentSettings(): TutorSessionSettings = settingsFlow.value
             override fun observeSettings(): Flow<TutorSessionSettings> = settingsFlow
+            override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
+                settingsFlow.value = settingsFlow.value.copy(includeVocabularyInSession = enabled)
+                onIncludeVocabularyUpdate?.invoke(enabled)
+            }
         }
         val vocabularyPort = FakeTutorVocabularyPort()
         val controller = TutorSessionController(

@@ -23,17 +23,25 @@ class TutorToolExecutor(
         onMinorIssue: (MinorIssueFeedback) -> Unit,
         onVocabularyActivity: (VocabularyActivityNotification) -> Unit,
     ): ToolCallResult = when (request.name) {
-        TutorTools.SAVE_UNKNOWN_VOCABULARY -> handleSaveUnknownVocabulary(
-            request = request,
-            settings = settings,
-            onVocabularyActivity = onVocabularyActivity,
-        )
+        TutorTools.SAVE_UNKNOWN_VOCABULARY -> if (settings.includeVocabularyInSession) {
+            handleSaveUnknownVocabulary(
+                request = request,
+                settings = settings,
+                onVocabularyActivity = onVocabularyActivity,
+            )
+        } else {
+            vocabularyDisabledResult(request)
+        }
 
-        TutorTools.LOG_VOCABULARY_PRACTICE -> handleLogVocabularyPractice(
-            request = request,
-            settings = settings,
-            onVocabularyActivity = onVocabularyActivity,
-        )
+        TutorTools.LOG_VOCABULARY_PRACTICE -> if (settings.includeVocabularyInSession) {
+            handleLogVocabularyPractice(
+                request = request,
+                settings = settings,
+                onVocabularyActivity = onVocabularyActivity,
+            )
+        } else {
+            vocabularyDisabledResult(request)
+        }
 
         TutorTools.REPORT_MINOR_ISSUE -> handleReportMinorIssue(
             request = request,
@@ -205,6 +213,12 @@ class TutorToolExecutor(
             callId = callId,
             outputJson = buildJsonObject { put("error", message) }.toString(),
             isError = true,
+        )
+
+    private fun vocabularyDisabledResult(request: ToolCallRequest): ToolCallResult =
+        errorResult(
+            callId = request.callId,
+            message = "Vocabulary tools are disabled for this session.",
         )
 
     companion object {

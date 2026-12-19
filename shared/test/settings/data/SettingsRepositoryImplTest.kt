@@ -47,6 +47,10 @@ class SettingsRepositoryImplTest {
         override suspend fun resetAdditionalSystemPrompt() {
             updateAdditionalSystemPrompt(AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT)
         }
+
+        override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
+            state.update { it.copy(includeVocabularyInSession = enabled) }
+        }
     }
 
     private class FakeSecureCredentialStore : SecureCredentialStore {
@@ -124,6 +128,19 @@ class SettingsRepositoryImplTest {
             AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
             repository.settingsState.first().settings.additionalSystemPrompt,
         )
+    }
+
+    @Test
+    fun updatingIncludeVocabularyInSessionPersistsThroughLocalDataSource() = runTest {
+        val repository = SettingsRepositoryImpl(FakeSettingsLocalDataSource(), FakeSecureCredentialStore())
+
+        assertTrue(repository.settingsState.first().settings.includeVocabularyInSession)
+
+        repository.updateIncludeVocabularyInSession(false)
+        assertFalse(repository.settingsState.first().settings.includeVocabularyInSession)
+
+        repository.updateIncludeVocabularyInSession(true)
+        assertTrue(repository.settingsState.first().settings.includeVocabularyInSession)
     }
 
     @Test

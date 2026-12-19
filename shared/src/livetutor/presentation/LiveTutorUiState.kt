@@ -20,6 +20,7 @@ data class LiveTutorUiState(
     val modelName: String = "",
     val dailyUsageSeconds: Long = 0L,
     val isConfigured: Boolean = false,
+    val includeVocabularyInSession: Boolean = true,
     val connectionState: TutorConnectionState = TutorConnectionState.DISCONNECTED,
     val voiceVisualState: VoiceVisualState = VoiceVisualState.Idle,
     val isMuted: Boolean = false,
@@ -30,4 +31,5 @@ data class LiveTutorUiState(
     val errorMessage: String? = null,
     val permissionErrorMessage: String? = null,
     val isPermissionPermanentlyDenied: Boolean = false,
+    val sessionStartedAtEpochMs: Long? = null,
 )
