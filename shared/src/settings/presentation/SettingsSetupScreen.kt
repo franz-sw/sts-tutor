@@ -12,24 +12,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 import de.franzsw.ststutor.core.presentation.design_system.components.AppActionButton
 import de.franzsw.ststutor.core.presentation.design_system.components.AppOutlinedActionButton
 import de.franzsw.ststutor.core.presentation.design_system.components.CustomElevatedCard
@@ -206,17 +209,26 @@ internal fun SettingsSetupContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
-                value = state.apiKeyDraft,
-                onValueChange = { onAction(SettingsAction.UpdateApiKeyDraft(it)) },
+            val apiKeyFieldState = rememberTextFieldState(state.apiKeyDraft)
+            LaunchedEffect(apiKeyFieldState) {
+                snapshotFlow { apiKeyFieldState.text.toString() }
+                    .collectLatest { value ->
+                        onAction(SettingsAction.UpdateApiKeyDraft(value))
+                    }
+            }
+            LaunchedEffect(state.apiKeyDraft) {
+                if (apiKeyFieldState.text.toString() != state.apiKeyDraft) {
+                    apiKeyFieldState.setTextAndPlaceCursorAtEnd(state.apiKeyDraft)
+                }
+            }
+            OutlinedSecureTextField(
+                state = apiKeyFieldState,
                 label = { Text("Enter API Key") },
-                singleLine = true,
-                visualTransformation = if (state.isApiKeyVisible) {
-                    VisualTransformation.None
+                textObfuscationMode = if (state.isApiKeyVisible) {
+                    TextObfuscationMode.Visible
                 } else {
-                    PasswordVisualTransformation()
+                    TextObfuscationMode.Hidden
                 },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
                     TextButton(
                         onClick = { onAction(SettingsAction.ToggleApiKeyVisibility) },
