@@ -3,6 +3,9 @@ package de.franzsw.ststutor.settings.data
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
+import de.franzsw.ststutor.settings.domain.ProviderCatalog
+import de.franzsw.ststutor.settings.domain.ProviderModelOption
+import de.franzsw.ststutor.settings.domain.ProviderOption
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -224,5 +227,56 @@ class SettingsRepositoryImplTest {
             listOf("Prompt B"),
             repository.promptHistory.first().map { it.text },
         )
+    }
+
+    @Test
+    fun providerKeyStatusTracksAllRegisteredProvidersReactively() = runTest {
+        val catalog = object : ProviderCatalog {
+            override fun availableProviders(): List<ProviderOption> = listOf(
+                ProviderOption(id = "grok_voice", displayName = "xAI Grok Voice 3.0"),
+                ProviderOption(id = "openai_realtime", displayName = "OpenAI Realtime"),
+            )
+
+            override fun modelsForProvider(providerId: String): List<ProviderModelOption> = emptyList()
+            override fun defaultModelNameForProvider(providerId: String): String? = null
+            override fun defaultProviderId(): String = "grok_voice"
+        }
+        val localDataSource = FakeSettingsLocalDataSource()
+        val credentialStore = FakeSecureCredentialStore()
+        val repository = SettingsRepositoryImpl(
+            localDataSource = localDataSource,
+            credentialStore = credentialStore,
+            providerCatalog = catalog,
+        )
+
+        val initial = repository.settingsState.first()
+        assertEquals(
+            mapOf("grok_voice" to false, "openai_realtime" to false),
+            initial.providerKeyStatus,
+        )
+        assertFalse(initial.hasApiKey)
+
+        repository.saveApiKey("openai_realtime", "sk-openai")
+        val afterOpenAiSave = repository.settingsState.first()
+        assertEquals(
+            mapOf("grok_voice" to false, "openai_realtime" to true),
+            afterOpenAiSave.providerKeyStatus,
+        )
+        // Active provider is still grok_voice
+        assertFalse(afterOpenAiSave.hasApiKey)
+
+        repository.updateProviderId("openai_realtime")
+        val afterSwitch = repository.settingsState.first()
+        assertTrue(afterSwitch.hasApiKey)
+        assertTrue(afterSwitch.isReadyForSession)
+
+        repository.clearApiKey("openai_realtime")
+        val afterClear = repository.settingsState.first()
+        assertEquals(
+            mapOf("grok_voice" to false, "openai_realtime" to false),
+            afterClear.providerKeyStatus,
+        )
+        assertFalse(afterClear.hasApiKey)
+        assertFalse(afterClear.isReadyForSession)
     }
 }

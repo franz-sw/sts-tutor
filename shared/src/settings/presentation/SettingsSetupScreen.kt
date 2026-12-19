@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.presentation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,7 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +70,8 @@ fun SettingsSetupScreen(
     }
 
     ClearApiKeyDialog(state = state, onAction = onAction)
+    ProviderPickerDialog(state = state, onAction = onAction)
+    ModelPickerDialog(state = state, onAction = onAction)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -148,38 +153,25 @@ internal fun SettingsSetupContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.availableProviders.forEach { option ->
-                    FilterChip(
-                        selected = state.providerId == option.id,
-                        onClick = { onAction(SettingsAction.SelectProvider(option.id)) },
-                        label = { Text(option.displayName) },
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Model",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+            val selectedProviderLabel = state.availableProviders
+                .firstOrNull { it.id == state.providerId }
+                ?.displayName
+                ?: state.providerId
+            PickerSelectorRow(
+                label = "Provider",
+                selectedValue = selectedProviderLabel,
+                onClick = { onAction(SettingsAction.OpenProviderPicker) },
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.availableModels.forEach { option ->
-                    FilterChip(
-                        selected = state.modelName == option.id,
-                        onClick = { onAction(SettingsAction.SelectModel(option.id)) },
-                        label = { Text(option.displayName) },
-                    )
-                }
-            }
+
+            val selectedModelLabel = state.availableModels
+                .firstOrNull { it.id == state.modelName }
+                ?.displayName
+                ?: state.modelName
+            PickerSelectorRow(
+                label = "Model",
+                selectedValue = selectedModelLabel,
+                onClick = { onAction(SettingsAction.OpenModelPicker) },
+            )
         }
     }
 
@@ -314,6 +306,153 @@ internal fun ClearApiKeyDialog(
             },
         )
     }
+}
+
+@Composable
+private fun PickerSelectorRow(
+    label: String,
+    selectedValue: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = selectedValue,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Text(
+                text = "Change",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ProviderPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showProviderPicker) return
+    AlertDialog(
+        onDismissRequest = { onAction(SettingsAction.DismissProviderPicker) },
+        title = { Text("Select Provider") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.availableProviders.forEach { option ->
+                    val selected = state.providerId == option.id
+                    val hasKey = state.providerKeyStatus[option.id] == true
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(SettingsAction.SelectProvider(option.id)) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onAction(SettingsAction.SelectProvider(option.id)) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                        Text(
+                            text = if (hasKey) "Key configured" else "No key",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (hasKey) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(SettingsAction.DismissProviderPicker) }) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ModelPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showModelPicker) return
+    AlertDialog(
+        onDismissRequest = { onAction(SettingsAction.DismissModelPicker) },
+        title = { Text("Select Model") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.availableModels.forEach { option ->
+                    val selected = state.modelName == option.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(SettingsAction.SelectModel(option.id)) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onAction(SettingsAction.SelectModel(option.id)) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            Text(
+                                text = option.id,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(SettingsAction.DismissModelPicker) }) {
+                Text("Close")
+            }
+        },
+    )
 }
 
 @Composable

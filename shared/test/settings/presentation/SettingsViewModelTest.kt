@@ -43,9 +43,14 @@ class SettingsViewModelTest {
         private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
 
         override val settingsState: Flow<SettingsState> = combine(appSettings, keys) { settings, keyMap ->
+            val allProviderIds = (keyMap.keys + settings.providerId + setOf("grok_voice", "other_voice"))
+                .filter { it.isNotBlank() }
+                .distinct()
+            val statusMap = allProviderIds.associateWith { id -> !keyMap[id].isNullOrBlank() }
             SettingsState(
                 settings = settings,
                 hasApiKey = !keyMap[settings.providerId].isNullOrBlank(),
+                providerKeyStatus = statusMap,
             )
         }
         override val promptHistory: Flow<List<PromptHistoryEntry>> = history
@@ -484,5 +489,61 @@ class SettingsViewModelTest {
         assertEquals("First custom prompt", viewModel.uiState.value.additionalSystemPrompt)
         assertEquals("First custom prompt", viewModel.uiState.value.additionalSystemPromptDraft)
         assertEquals("First custom prompt", repository.currentSettings().additionalSystemPrompt)
+    }
+
+    @Test
+    fun pickerActionsOpenDismissAndCloseOnSelection() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        assertFalse(viewModel.uiState.value.showProviderPicker)
+        assertFalse(viewModel.uiState.value.showModelPicker)
+
+        viewModel.onAction(SettingsAction.OpenProviderPicker)
+        assertTrue(viewModel.uiState.value.showProviderPicker)
+
+        viewModel.onAction(SettingsAction.DismissProviderPicker)
+        assertFalse(viewModel.uiState.value.showProviderPicker)
+
+        viewModel.onAction(SettingsAction.OpenProviderPicker)
+        viewModel.onAction(SettingsAction.SelectProvider("other_voice"))
+        assertFalse(viewModel.uiState.value.showProviderPicker)
+        assertEquals("other_voice", viewModel.uiState.value.providerId)
+
+        viewModel.onAction(SettingsAction.OpenModelPicker)
+        assertTrue(viewModel.uiState.value.showModelPicker)
+
+        viewModel.onAction(SettingsAction.DismissModelPicker)
+        assertFalse(viewModel.uiState.value.showModelPicker)
+
+        viewModel.onAction(SettingsAction.OpenModelPicker)
+        viewModel.onAction(SettingsAction.SelectModel("other-voice-2.0"))
+        assertFalse(viewModel.uiState.value.showModelPicker)
+        assertEquals("other-voice-2.0", viewModel.uiState.value.modelName)
+    }
+
+    @Test
+    fun switchingProviderClearsApiKeyDraftResetsVisibilityAndExposesProviderKeyStatus() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        repository.saveApiKey("grok_voice", "grok-secret")
+        assertEquals(true, viewModel.uiState.value.providerKeyStatus["grok_voice"])
+        assertEquals(false, viewModel.uiState.value.providerKeyStatus["other_voice"])
+        assertTrue(viewModel.uiState.value.hasApiKey)
+
+        viewModel.onAction(SettingsAction.UpdateApiKeyDraft("unsaved-draft"))
+        viewModel.onAction(SettingsAction.ToggleApiKeyVisibility)
+        assertEquals("unsaved-draft", viewModel.uiState.value.apiKeyDraft)
+        assertTrue(viewModel.uiState.value.isApiKeyVisible)
+
+        // Switching to a different provider clears draft and resets visibility
+        viewModel.onAction(SettingsAction.SelectProvider("other_voice"))
+        val afterSwitch = viewModel.uiState.value
+        assertEquals("", afterSwitch.apiKeyDraft)
+        assertFalse(afterSwitch.isApiKeyVisible)
+        assertFalse(afterSwitch.hasApiKey)
+        assertEquals(true, afterSwitch.providerKeyStatus["grok_voice"])
+        assertEquals(false, afterSwitch.providerKeyStatus["other_voice"])
     }
 }

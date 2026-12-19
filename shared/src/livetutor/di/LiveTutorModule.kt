@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.livetutor.di
 
 import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
+import de.franzsw.ststutor.livetutor.data.OpenAiVoiceProvider
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.ProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
@@ -22,6 +23,7 @@ val livetutorModule = module {
         }
     }
     single { GrokVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
+    single { OpenAiVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
     single<ProviderRegistry> {
         DefaultProviderRegistry(providers = getAll<SpeechToSpeechProvider>())
     }

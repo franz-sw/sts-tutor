@@ -87,6 +87,7 @@ class SettingsViewModel(
                         modelName = effectiveModelName,
                         availableProviders = providers,
                         availableModels = models,
+                        providerKeyStatus = domainState.providerKeyStatus,
                         hasApiKey = domainState.hasApiKey,
                         isReadyForSession = domainState.isReadyForSession,
                         statusMessage = if (fellBack) {
@@ -245,11 +246,20 @@ class SettingsViewModel(
                 }
             }
 
+            SettingsAction.OpenProviderPicker -> {
+                _uiState.update { it.copy(showProviderPicker = true) }
+            }
+
+            SettingsAction.DismissProviderPicker -> {
+                _uiState.update { it.copy(showProviderPicker = false) }
+            }
+
             is SettingsAction.SelectProvider -> {
                 val selectedId = action.providerId.trim()
                 if (selectedId.isEmpty()) {
                     _uiState.update {
                         it.copy(
+                            showProviderPicker = false,
                             validationError = "Provider cannot be blank.",
                             statusMessage = null,
                         )
@@ -261,12 +271,14 @@ class SettingsViewModel(
                 if (providers.isNotEmpty() && selectedId !in knownIds) {
                     _uiState.update {
                         it.copy(
+                            showProviderPicker = false,
                             validationError = "Selected provider is not available.",
                             statusMessage = null,
                         )
                     }
                     return
                 }
+                val switchedProvider = selectedId != _uiState.value.providerId
                 val currentModel = _uiState.value.modelName
                 val models = providerCatalog.modelsForProvider(selectedId)
                 val defaultModel = providerCatalog.defaultModelNameForProvider(selectedId)
@@ -286,6 +298,9 @@ class SettingsViewModel(
                             providerId = selectedId,
                             modelName = newModel,
                             availableModels = models,
+                            showProviderPicker = false,
+                            apiKeyDraft = if (switchedProvider) "" else it.apiKeyDraft,
+                            isApiKeyVisible = if (switchedProvider) false else it.isApiKeyVisible,
                             validationError = null,
                             statusMessage = if (needsModelReset) {
                                 "Provider updated. Model reset to $newModel."
@@ -297,11 +312,20 @@ class SettingsViewModel(
                 }
             }
 
+            SettingsAction.OpenModelPicker -> {
+                _uiState.update { it.copy(showModelPicker = true) }
+            }
+
+            SettingsAction.DismissModelPicker -> {
+                _uiState.update { it.copy(showModelPicker = false) }
+            }
+
             is SettingsAction.SelectModel -> {
                 val selected = action.modelName.trim()
                 if (selected.isEmpty()) {
                     _uiState.update {
                         it.copy(
+                            showModelPicker = false,
                             validationError = "Model name cannot be blank.",
                             statusMessage = null,
                         )
@@ -313,6 +337,7 @@ class SettingsViewModel(
                 if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
                     _uiState.update {
                         it.copy(
+                            showModelPicker = false,
                             validationError = "Selected model is not supported by the current provider.",
                             statusMessage = null,
                         )
@@ -324,6 +349,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             modelName = selected,
+                            showModelPicker = false,
                             validationError = null,
                             statusMessage = "Model name saved.",
                         )

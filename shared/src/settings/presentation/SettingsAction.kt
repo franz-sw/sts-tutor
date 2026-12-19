@@ -16,8 +16,12 @@ sealed interface SettingsAction {
 
     data class SelectCefrLevel(val level: CefrLevel) : SettingsAction
 
+    data object OpenProviderPicker : SettingsAction
+    data object DismissProviderPicker : SettingsAction
     data class SelectProvider(val providerId: String) : SettingsAction
 
+    data object OpenModelPicker : SettingsAction
+    data object DismissModelPicker : SettingsAction
     data class SelectModel(val modelName: String) : SettingsAction
 
     data class UpdateAdditionalSystemPromptDraft(val value: String) : SettingsAction

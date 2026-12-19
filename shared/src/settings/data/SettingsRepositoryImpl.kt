@@ -3,20 +3,24 @@ package de.franzsw.ststutor.settings.data
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
+import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import de.franzsw.ststutor.settings.domain.SettingsState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 
 class SettingsRepositoryImpl(
     private val localDataSource: SettingsLocalDataSource,
     private val credentialStore: SecureCredentialStore,
+    private val providerCatalog: ProviderCatalog? = null,
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : SettingsRepository {
 
@@ -26,13 +30,34 @@ class SettingsRepositoryImpl(
     override val settingsState: Flow<SettingsState> =
         localDataSource.settings
             .flatMapLatest { appSettings ->
-                credentialStore.observeHasKey(appSettings.providerId)
-                    .map { hasKey ->
+                val providerIds = (
+                    providerCatalog?.availableProviders()?.map { it.id }.orEmpty() +
+                        appSettings.providerId
+                    )
+                    .filter { it.isNotBlank() }
+                    .distinct()
+
+                if (providerIds.isEmpty()) {
+                    flowOf(
                         SettingsState(
                             settings = appSettings,
-                            hasApiKey = hasKey,
+                            hasApiKey = false,
+                            providerKeyStatus = emptyMap(),
+                        ),
+                    )
+                } else {
+                    val keyFlows = providerIds.map { id ->
+                        credentialStore.observeHasKey(id).map { hasKey -> id to hasKey }
+                    }
+                    combine(keyFlows) { pairs ->
+                        val statusMap = pairs.toMap()
+                        SettingsState(
+                            settings = appSettings,
+                            hasApiKey = statusMap[appSettings.providerId] ?: false,
+                            providerKeyStatus = statusMap,
                         )
                     }
+                }
             }
             .distinctUntilChanged()
 

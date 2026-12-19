@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.core.di
 
 import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
+import de.franzsw.ststutor.livetutor.data.OpenAiVoiceProvider
 import de.franzsw.ststutor.livetutor.di.livetutorModule
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import io.ktor.client.engine.HttpClientEngine
@@ -41,15 +42,24 @@ class ProviderCatalogDiTest {
 
         val catalog = koinApp.koin.get<ProviderCatalog>()
 
-        assertEquals(listOf(GrokVoiceProvider.PROVIDER_ID), catalog.availableProviders().map { it.id })
         assertEquals(
-            listOf("xAI Grok Voice 3.0"),
-            catalog.availableProviders().map { it.displayName },
+            setOf(GrokVoiceProvider.PROVIDER_ID, OpenAiVoiceProvider.PROVIDER_ID),
+            catalog.availableProviders().map { it.id }.toSet(),
         )
-        val models = catalog.modelsForProvider(GrokVoiceProvider.PROVIDER_ID)
-        assertEquals(listOf("grok-voice-3.0", "grok-voice-latest"), models.map { it.id })
+        assertEquals(
+            setOf("xAI Grok Voice 3.0", "OpenAI Realtime"),
+            catalog.availableProviders().map { it.displayName }.toSet(),
+        )
+        val grokModels = catalog.modelsForProvider(GrokVoiceProvider.PROVIDER_ID)
+        assertEquals(listOf("grok-voice-3.0", "grok-voice-latest"), grokModels.map { it.id })
         assertEquals("grok-voice-3.0", catalog.defaultModelNameForProvider(GrokVoiceProvider.PROVIDER_ID))
-        assertTrue(models.any { it.id == catalog.defaultModelNameForProvider(GrokVoiceProvider.PROVIDER_ID) })
-        assertEquals(GrokVoiceProvider.PROVIDER_ID, catalog.defaultProviderId())
+        assertTrue(grokModels.any { it.id == catalog.defaultModelNameForProvider(GrokVoiceProvider.PROVIDER_ID) })
+
+        val openAiModels = catalog.modelsForProvider(OpenAiVoiceProvider.PROVIDER_ID)
+        assertEquals(listOf("gpt-realtime-2.1", "gpt-realtime-2.1-mini"), openAiModels.map { it.id })
+        assertEquals("gpt-realtime-2.1", catalog.defaultModelNameForProvider(OpenAiVoiceProvider.PROVIDER_ID))
+        assertTrue(openAiModels.any { it.id == catalog.defaultModelNameForProvider(OpenAiVoiceProvider.PROVIDER_ID) })
+
+        assertEquals(catalog.availableProviders().first().id, catalog.defaultProviderId())
     }
 }
