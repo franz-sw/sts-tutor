@@ -14,7 +14,6 @@ dependencies:
   - $libs.androidx.lifecycle.runtime.compose
   - $libs.kotlinx.coroutines.core
   - $kotlin.serialization.json
-  - $libs.kotlinx.serialization.core
   - $libs.kotlinx.datetime
   - $libs.ktor.client.core
   - $libs.ktor.client.websockets
