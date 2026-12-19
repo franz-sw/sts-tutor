@@ -37,7 +37,7 @@ import de.franzsw.ststutor.core.presentation.navigation.VocabularyRoute
 import de.franzsw.ststutor.vocabulary.domain.VocabularyItem
 import de.franzsw.ststutor.vocabulary.domain.VocabularyReinforcementEngine
 import de.franzsw.ststutor.vocabulary.domain.VocabularyStatus
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
@@ -276,7 +276,7 @@ private fun VocabularyItemCard(
 }
 
 private fun formatTimestamp(instant: Instant): String {
-    val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+    val local = instant.toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     val month = local.month.number.toString().padStart(2, '0')
     val day = local.day.toString().padStart(2, '0')
     val hour = local.hour.toString().padStart(2, '0')
