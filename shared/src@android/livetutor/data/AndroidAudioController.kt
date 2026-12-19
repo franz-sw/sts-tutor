@@ -208,25 +208,25 @@ class AndroidAudioController(
         channelToClose?.close()
         scopeToCancel?.cancel()
 
-        runCatching { aecToRelease?.release() }
-        runCatching { nsToRelease?.release() }
+        try { aecToRelease?.release() } catch (_: Throwable) {}
+        try { nsToRelease?.release() } catch (_: Throwable) {}
 
-        runCatching {
+        try {
             if (recordToRelease?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 recordToRelease.stop()
             }
-        }
-        runCatching { recordToRelease?.release() }
+        } catch (_: Throwable) {}
+        try { recordToRelease?.release() } catch (_: Throwable) {}
 
         synchronized(playbackLock) {
-            runCatching {
+            try {
                 if (trackToRelease?.state == AudioTrack.STATE_INITIALIZED) {
                     trackToRelease.pause()
                     trackToRelease.flush()
                     trackToRelease.stop()
                 }
-            }
-            runCatching { trackToRelease?.release() }
+            } catch (_: Throwable) {}
+            try { trackToRelease?.release() } catch (_: Throwable) {}
         }
     }
 
