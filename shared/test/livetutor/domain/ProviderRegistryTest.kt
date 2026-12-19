@@ -32,8 +32,8 @@ class ProviderRegistryTest {
 
     @Test
     fun getProviderReturnsMatchingProviderById() {
-        val grok = StubProvider(id = "grok_voice", displayName = "xAI Grok Voice")
-        val openai = StubProvider(id = "openai_realtime", displayName = "OpenAI Realtime")
+        val grok = StubProvider(id = "grok_voice", displayName = "xAI")
+        val openai = StubProvider(id = "openai_realtime", displayName = "OpenAI")
         val registry = DefaultProviderRegistry(listOf(grok, openai))
 
         assertSame(grok, registry.getProvider("grok_voice"))
@@ -42,7 +42,7 @@ class ProviderRegistryTest {
 
     @Test
     fun getProviderReturnsNullForUnknownId() {
-        val grok = StubProvider(id = "grok_voice", displayName = "xAI Grok Voice")
+        val grok = StubProvider(id = "grok_voice", displayName = "xAI")
         val registry = DefaultProviderRegistry(listOf(grok))
 
         assertNull(registry.getProvider("unknown_provider"))
@@ -50,7 +50,7 @@ class ProviderRegistryTest {
 
     @Test
     fun requireProviderReturnsMatchingProviderOrThrowsForMissingId() {
-        val grok = StubProvider(id = "grok_voice", displayName = "xAI Grok Voice")
+        val grok = StubProvider(id = "grok_voice", displayName = "xAI")
         val registry = DefaultProviderRegistry(listOf(grok))
 
         assertSame(grok, registry.requireProvider("grok_voice"))
@@ -64,8 +64,8 @@ class ProviderRegistryTest {
 
     @Test
     fun availableProvidersListsAllRegisteredProviders() {
-        val grok = StubProvider(id = "grok_voice", displayName = "xAI Grok Voice")
-        val gemini = StubProvider(id = "gemini_live", displayName = "Gemini Live")
+        val grok = StubProvider(id = "grok_voice", displayName = "xAI")
+        val gemini = StubProvider(id = "gemini_live", displayName = "Gemini")
         val registry = DefaultProviderRegistry(listOf(grok, gemini))
 
         assertEquals(listOf(grok, gemini), registry.availableProviders())

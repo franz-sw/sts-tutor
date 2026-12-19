@@ -7,7 +7,7 @@ Provides the concrete xAI Grok Voice 3.0 Realtime WebSocket implementation of th
 ## Requirements
 
 ### Requirement: Provider identity and session creation
-The Grok Voice provider SHALL expose provider ID `"grok_voice"` and a human-readable display name, expose supported models `grok-voice-3.0` (default) and `grok-voice-latest`, and create configured real-time voice sessions using the supplied `VoiceSessionConfig` (defaulting to model `"grok-voice-3.0"` when no custom model is specified).
+The Grok Voice provider SHALL expose provider ID `"grok_voice"` and display name `"xAI"`, expose supported models `grok-voice-3.0` (default) and `grok-voice-latest`, and create configured real-time voice sessions using the supplied `VoiceSessionConfig` (defaulting to model `"grok-voice-3.0"` when no custom model is specified).
 
 #### Scenario: Resolving and creating a Grok voice session
 - **WHEN** a caller retrieves the provider with ID `"grok_voice"` from the provider registry and invokes `createSession`

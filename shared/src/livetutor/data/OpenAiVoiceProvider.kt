@@ -34,7 +34,7 @@ class OpenAiVoiceProvider internal constructor(
 
     companion object {
         const val PROVIDER_ID = "openai_realtime"
-        const val DISPLAY_NAME = "OpenAI Realtime"
+        const val DISPLAY_NAME = "OpenAI"
         const val DEFAULT_MODEL = "gpt-realtime-2.1"
         const val MINI_MODEL = "gpt-realtime-2.1-mini"
         val SUPPORTED_MODELS: List<ModelOption> = listOf(

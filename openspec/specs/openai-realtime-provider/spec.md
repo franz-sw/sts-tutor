@@ -7,7 +7,7 @@ Provides the concrete OpenAI Realtime WebSocket implementation of the speech-to-
 ## Requirements
 
 ### Requirement: Provider identity and session creation
-The OpenAI Realtime provider SHALL expose provider ID `"openai_realtime"` and display name `"OpenAI Realtime"`, expose supported models `gpt-realtime-2.1` (default) and `gpt-realtime-2.1-mini`, and create configured real-time voice sessions using the supplied `VoiceSessionConfig` (defaulting to `"gpt-realtime-2.1"` when `modelName` is blank).
+The OpenAI Realtime provider SHALL expose provider ID `"openai_realtime"` and display name `"OpenAI"`, expose supported models `gpt-realtime-2.1` (default) and `gpt-realtime-2.1-mini`, and create configured real-time voice sessions using the supplied `VoiceSessionConfig` (defaulting to `"gpt-realtime-2.1"` when `modelName` is blank).
 
 #### Scenario: Resolving and creating an OpenAI Realtime voice session
 - **WHEN** a caller retrieves the provider with ID `"openai_realtime"` from the provider registry and invokes `createSession`

@@ -233,8 +233,8 @@ class SettingsRepositoryImplTest {
     fun providerKeyStatusTracksAllRegisteredProvidersReactively() = runTest {
         val catalog = object : ProviderCatalog {
             override fun availableProviders(): List<ProviderOption> = listOf(
-                ProviderOption(id = "grok_voice", displayName = "xAI Grok Voice 3.0"),
-                ProviderOption(id = "openai_realtime", displayName = "OpenAI Realtime"),
+                ProviderOption(id = "grok_voice", displayName = "xAI"),
+                ProviderOption(id = "openai_realtime", displayName = "OpenAI"),
             )
 
             override fun modelsForProvider(providerId: String): List<ProviderModelOption> = emptyList()

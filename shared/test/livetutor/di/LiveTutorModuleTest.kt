@@ -40,10 +40,10 @@ class LiveTutorModuleTest {
 
         assertIs<GrokVoiceProvider>(grok)
         assertEquals("grok_voice", grok.id)
-        assertEquals("xAI Grok Voice 3.0", grok.displayName)
+        assertEquals("xAI", grok.displayName)
 
         assertIs<OpenAiVoiceProvider>(openAi)
         assertEquals("openai_realtime", openAi.id)
-        assertEquals("OpenAI Realtime", openAi.displayName)
+        assertEquals("OpenAI", openAi.displayName)
     }
 }

@@ -47,7 +47,7 @@ class ProviderCatalogDiTest {
             catalog.availableProviders().map { it.id }.toSet(),
         )
         assertEquals(
-            setOf("xAI Grok Voice 3.0", "OpenAI Realtime"),
+            setOf("xAI", "OpenAI"),
             catalog.availableProviders().map { it.displayName }.toSet(),
         )
         val grokModels = catalog.modelsForProvider(GrokVoiceProvider.PROVIDER_ID)

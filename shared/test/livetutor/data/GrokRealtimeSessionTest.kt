@@ -98,7 +98,7 @@ class GrokRealtimeSessionTest {
         )
 
         assertEquals("grok_voice", provider.id)
-        assertEquals("xAI Grok Voice 3.0", provider.displayName)
+        assertEquals("xAI", provider.displayName)
 
         val session = provider.createSession(testConfig(modelName = "   ", apiKey = "secret-key"))
         session.connect()

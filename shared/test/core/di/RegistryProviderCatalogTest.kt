@@ -35,7 +35,7 @@ class RegistryProviderCatalogTest {
 
     private fun grokStub() = StubProvider(
         id = "grok_voice",
-        displayName = "xAI Grok Voice 3.0",
+        displayName = "xAI",
         supportedModels = listOf(
             ModelOption(id = "grok-voice-3.0", displayName = "Grok Voice 3.0"),
             ModelOption(id = "grok-voice-latest", displayName = "Grok Voice (Latest)"),
@@ -48,7 +48,7 @@ class RegistryProviderCatalogTest {
         val catalog = RegistryProviderCatalog(DefaultProviderRegistry(listOf(grokStub())))
 
         assertEquals(
-            listOf(de.franzsw.ststutor.settings.domain.ProviderOption(id = "grok_voice", displayName = "xAI Grok Voice 3.0")),
+            listOf(de.franzsw.ststutor.settings.domain.ProviderOption(id = "grok_voice", displayName = "xAI")),
             catalog.availableProviders(),
         )
         assertEquals(

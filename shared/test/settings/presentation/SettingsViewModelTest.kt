@@ -117,7 +117,7 @@ class SettingsViewModelTest {
 
     private class FakeProviderCatalog : ProviderCatalog {
         private val providers = listOf(
-            ProviderOption(id = "grok_voice", displayName = "xAI Grok Voice 3.0"),
+            ProviderOption(id = "grok_voice", displayName = "xAI"),
             ProviderOption(id = "other_voice", displayName = "Other Voice"),
         )
 

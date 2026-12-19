@@ -37,7 +37,7 @@ class OpenAiVoiceProviderTest {
         )
 
         assertEquals("openai_realtime", provider.id)
-        assertEquals("OpenAI Realtime", provider.displayName)
+        assertEquals("OpenAI", provider.displayName)
         assertEquals("gpt-realtime-2.1", provider.defaultModelName)
         assertEquals(
             listOf("gpt-realtime-2.1", "gpt-realtime-2.1-mini"),

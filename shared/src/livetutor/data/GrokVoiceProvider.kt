@@ -34,7 +34,7 @@ class GrokVoiceProvider internal constructor(
 
     companion object {
         const val PROVIDER_ID = "grok_voice"
-        const val DISPLAY_NAME = "xAI Grok Voice 3.0"
+        const val DISPLAY_NAME = "xAI"
         const val DEFAULT_MODEL = "grok-voice-3.0"
         const val LATEST_MODEL = "grok-voice-latest"
         val SUPPORTED_MODELS: List<ModelOption> = listOf(
