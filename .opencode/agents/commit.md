@@ -125,11 +125,31 @@ Run the following loop until no uncommitted changes remain:
     - Stage the chosen files using `git add <files>`.
     - Never stage secrets (`.env`, credentials, keys) or generated junk (`__pycache__`, `*.pyc`).
     - Do not leave uncommitted changes behind when finishing; every non-secret, non-junk change must be committed across one or more commits.
-4. **Draft message**: Determine `type: short description`.
-    - Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `build`, `perf`, `style`.
-    - Short and specific. No quotes around the message, no trailing period, no body.
-    - If a hint was provided and matches this style, use it for the first relevant commit. Otherwise, infer the message from the diff of the staged changes.
-5. **Commit**: Run `git commit -m "type: short description"`.
+4. **Draft message**: Every message MUST match the standardized format derived from the repo's history (42/47 commits already conform):
+
+    ```
+    <type>[(<scope>)]: <imperative lowercase description>
+    ```
+
+    - **Format — enforce before every `git commit`**: `^(feat|fix|docs|chore|refactor|test|style|perf|ci|build|revert)(\([a-z0-9-]+\))?: [a-z0-9][^:]*$`
+      - Lowercase `type`, lowercase first letter of description, imperative mood ("add", "fix", "bump", "archive").
+      - Exactly one space after the colon, no trailing period, no quotes, single line, no body.
+      - Total length MUST be ≤ 72 characters; if longer, shorten the description (drop change names, "OpenSpec change", and other filler — see `feat: add vocabulary database and reinforcement` not `feat: add vocabulary database and reinforcement with archived OpenSpec change`).
+      - `scope` is optional, lowercase kebab-case, and short (e.g. `(livetutor)`, `(settings)`). Omit it when the history style needs no scope; never use a change name, verb phrase, or sentence as a scope/prefix.
+    - **Type selection — use this mapping**:
+      - `feat` — new user-facing capability or implementation of an OpenSpec change.
+      - `fix` — bug fix or broken-behavior correction.
+      - `docs` — documentation and OpenSpec artifacts only: proposal, specs, design, tasks, README, archive, sync into main specs.
+      - `chore` — maintenance: version bumps, toolchain/dependency bumps, IDE/config, OpenSpec task-scope restrictions.
+      - `refactor` — behavior-preserving restructure. `test` — tests only. `style` — formatting only. `perf` — performance improvement. `ci` — CI/tooling. `build` — build system. `revert` — reverts a previous commit.
+    - **NEVER emit non-conventional prefixes** seen in the 5 outliers (`Archive …`, `Sync …: …`, `Implement …: …`, `Add …`). Map them instead:
+      - `Archive <change>` → `docs: archive <change> change`
+      - `Sync <change>: merge …` → `docs: sync <short-name> delta specs into main specs` (shorten the change name to stay ≤ 72 chars)
+      - `Implement <change>: …` → `feat: <imperative summary of the implementation>`
+      - `Add …` → `feat: add …`
+    - **Hint normalization**: If a hint was provided, normalize it to the format above (strip capitalization, trailing period, `Implement`/`Archive`/`Sync` verbs, and change-name prefixes) and use it for the first relevant commit. Otherwise, infer the message from the staged diff.
+    - **Self-check**: Before running `git commit -m`, verify the message against the format, type mapping, and ≤ 72 chars. Rewrite and re-verify if it fails. Run `git commit -m "<type>[:(<scope>): ]<description>"` exactly; never use `--amend`, a body, or multi-paragraph messages.
+5. **Commit**: Run `git commit -m "<type>[(<scope>)]: <imperative lowercase description>"` (single line only, no body).
 6. **Repeat**: Loop back to Step 1. Check `git status --short` and repeat the loop until there are no uncommitted changes left.
 
 Do not create empty commits. If the worktree is already clean at the start, skip the commit loop.
@@ -153,7 +173,7 @@ Create a pull request only when the task asks for one.
 
 - Commit all changes first via the commit loop, then push, unless the tree is clean.
 - If a pull request for this branch already exists, report its URL and stop.
-- Title is one line, same style as a commit message. Body is a few sentences on what changed and why.
+- Title is one line and MUST match the standardized commit-message format above (same regex, type mapping, and ≤ 72 characters). Body is a few sentences on what changed and why.
 - Use `gh pr create` with `--title` and `--body`. Do not guess a base branch; use the repository default branch from `gh repo view`. If `gh` is missing or not authenticated, say so and stop.
 - Do not merge, close, or review the pull request.
 
