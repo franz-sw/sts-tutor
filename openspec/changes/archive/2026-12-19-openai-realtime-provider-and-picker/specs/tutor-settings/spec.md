@@ -22,11 +22,23 @@ The system SHALL expose a reactive `Flow<SettingsState>` containing the current 
 - **THEN** `SettingsState.hasApiKey` and `SettingsState.isReadyForSession` update to `false` while provider A's key remains stored
 
 ### Requirement: Compose Multiplatform Settings screen
-The system SHALL provide a Compose Multiplatform Settings screen wired into the Settings navigation entry, displaying selectable controls for target language, user language, CEFR level, tappable list-picker rows for provider and model (opening selection lists for providers with per-provider key status badges and for the selected provider's supported models), plus API key status/entry for the active provider, session-readiness status, and inline validation or confirmation feedback.
+The system SHALL provide a Compose Multiplatform Settings area wired into the Settings navigation entry. Its root SHALL list Setup, Prompt, and Stats rows. Setup SHALL contain session configuration with tappable list-picker rows for provider and model (opening selection lists for providers with per-provider key status badges and for the selected provider's supported models), plus API key status/entry for the active provider, session-readiness status, and inline validation or confirmation feedback. Prompt SHALL contain the additional system prompt editor and history. Stats SHALL contain per-model usage. Selecting a row SHALL open its dedicated sub-screen.
+
+#### Scenario: Settings root shows section list
+- **WHEN** the user navigates to the Settings tab
+- **THEN** the root displays Setup, Prompt, and Stats rows instead of one combined settings form
 
 #### Scenario: Settings screen renders current configuration and readiness status
-- **WHEN** the user navigates to the Settings tab
+- **WHEN** the user opens Setup from the Settings root
 - **THEN** the screen displays the current `targetLanguage`, `userLanguage`, `cefrLevel`, tappable `providerId` and `modelName` rows reflecting the current selection, masked API key status (`"Configured"` or `"Not configured"`) for the active provider, and whether the app is ready for a live session
+
+#### Scenario: Prompt sub-screen renders editor and history
+- **WHEN** the user selects Prompt
+- **THEN** a dedicated screen displays the additional system prompt field with Save, Reset to default, and Clear actions, plus the prompt history
+
+#### Scenario: Stats sub-screen renders usage
+- **WHEN** the user selects Stats
+- **THEN** a dedicated screen displays per-model daily, monthly, and total usage
 
 #### Scenario: Selecting a provider from the provider picker list
 - **WHEN** the user taps the Provider row to open the provider picker list and selects a provider
