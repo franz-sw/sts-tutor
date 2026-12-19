@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import java.io.IOException
 
 private val Context.usageStatsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -24,7 +25,7 @@ private val Context.usageStatsDataStore: DataStore<Preferences> by preferencesDa
 class AndroidUsageRepository(
     context: Context,
     private val timeProvider: TimeProvider = SystemTimeProvider,
-    private val timeZoneProvider: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    private val timeZoneProvider: () -> TimeZone = { TimeZoneContext.System.currentTimeZone() },
 ) : UsageRepository {
 
     private val dataStore = context.applicationContext.usageStatsDataStore
