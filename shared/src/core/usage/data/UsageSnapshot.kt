@@ -2,6 +2,7 @@ package de.franzsw.ststutor.core.usage.data
 
 import de.franzsw.ststutor.core.usage.domain.ModelUsage
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -16,7 +17,7 @@ data class UsageSnapshot(
 ) {
     fun effectiveFor(
         now: Instant,
-        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     ): UsageSnapshot {
         val localDate = now.toLocalDateTime(timeZone).date
         val todayKey = localDate.toString()
@@ -33,7 +34,7 @@ data class UsageSnapshot(
         modelName: String,
         seconds: Long,
         now: Instant,
-        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        timeZone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     ): UsageSnapshot {
         val trimmedModel = modelName.trim()
         if (trimmedModel.isEmpty() || seconds <= 0L) return this
