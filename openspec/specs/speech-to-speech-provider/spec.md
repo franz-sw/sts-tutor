@@ -68,3 +68,14 @@ The system SHALL include a fake `SpeechToSpeechProvider` and `RealtimeVoiceSessi
 #### Scenario: Simulating a tool-calling flow in tests
 - **WHEN** a test triggers a simulated `ToolCallRequested` event on the fake session and calls `submitToolResult`
 - **THEN** the fake session records the submitted `ToolCallResult` and allows the test to assert lifecycle calls and emitted `VoiceSessionEvent`s
+
+### Requirement: Vendor-agnostic transcript events on voice sessions
+`VoiceSessionEvent` SHALL include a vendor-agnostic transcript event carrying the speaker role (`User` or `Assistant`) and the transcribed text so `RealtimeVoiceSession` implementations emit completed user and assistant utterances without exposing provider-specific payload schemas.
+
+#### Scenario: User speech transcript is emitted
+- **WHEN** the underlying realtime provider completes transcription of a user utterance
+- **THEN** the `RealtimeVoiceSession` emits a transcript event with role `User` and the transcribed text
+
+#### Scenario: Assistant speech transcript is emitted
+- **WHEN** the underlying realtime provider completes the transcript of an assistant response
+- **THEN** the `RealtimeVoiceSession` emits a transcript event with role `Assistant` and the transcribed text
