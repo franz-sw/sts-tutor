@@ -47,6 +47,10 @@ class AndroidSettingsLocalDataSource internal constructor(
                     ?: AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
                 includeVocabularyInSession = prefs[KEY_INCLUDE_VOCABULARY_IN_SESSION]
                     ?: AppSettings.DEFAULT_INCLUDE_VOCABULARY_IN_SESSION,
+                useAdditionalSystemPrompt = prefs[KEY_USE_ADDITIONAL_SYSTEM_PROMPT]
+                    ?: AppSettings.DEFAULT_USE_ADDITIONAL_SYSTEM_PROMPT,
+                summarizationModelName = prefs[KEY_SUMMARIZATION_MODEL_NAME]
+                    ?: AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME,
             )
         }
 
@@ -116,6 +120,18 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_USE_ADDITIONAL_SYSTEM_PROMPT] = enabled
+        }
+    }
+
+    override suspend fun updateSummarizationModelName(modelName: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SUMMARIZATION_MODEL_NAME] = modelName
+        }
+    }
+
     private fun decodePromptHistory(raw: String?): List<PromptHistoryEntry> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
@@ -137,5 +153,7 @@ class AndroidSettingsLocalDataSource internal constructor(
         val KEY_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("additional_system_prompt")
         val KEY_ADDITIONAL_SYSTEM_PROMPT_HISTORY = stringPreferencesKey("additional_system_prompt_history")
         val KEY_INCLUDE_VOCABULARY_IN_SESSION = booleanPreferencesKey("include_vocabulary_in_session")
+        val KEY_USE_ADDITIONAL_SYSTEM_PROMPT = booleanPreferencesKey("use_additional_system_prompt")
+        val KEY_SUMMARIZATION_MODEL_NAME = stringPreferencesKey("summarization_model_name")
     }
 }

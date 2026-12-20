@@ -13,6 +13,9 @@ class SettingsStateTest {
         assertEquals(CefrLevel.B1, defaults.cefrLevel)
         assertEquals("grok_voice", defaults.providerId)
         assertEquals("grok-voice-3.0", defaults.modelName)
+        assertEquals("grok-4.7", defaults.summarizationModelName)
+        assertTrue(defaults.useAdditionalSystemPrompt)
+        assertTrue(defaults.includeVocabularyInSession)
         assertTrue(defaults.targetLanguage.isNotBlank())
         assertTrue(defaults.userLanguage.isNotBlank())
     }

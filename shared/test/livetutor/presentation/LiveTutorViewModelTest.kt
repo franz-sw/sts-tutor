@@ -4,7 +4,13 @@ import de.franzsw.ststutor.livetutor.domain.AudioController
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
+import de.franzsw.ststutor.livetutor.domain.SessionSummarizer
+import de.franzsw.ststutor.livetutor.domain.SessionSummary
+import de.franzsw.ststutor.livetutor.domain.SessionSummaryContent
+import de.franzsw.ststutor.livetutor.domain.SessionSummaryRepository
 import de.franzsw.ststutor.livetutor.domain.ToolCallRequest
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
+import de.franzsw.ststutor.livetutor.domain.TranscriptTurn
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
 import de.franzsw.ststutor.livetutor.domain.TutorPracticeOutcome
 import de.franzsw.ststutor.livetutor.domain.TutorPromptBuilder
@@ -17,7 +23,9 @@ import de.franzsw.ststutor.livetutor.domain.TutorTools
 import de.franzsw.ststutor.livetutor.domain.TutorUsagePort
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyEntry
 import de.franzsw.ststutor.livetutor.domain.TutorVocabularyPort
+import de.franzsw.ststutor.livetutor.domain.VoiceSessionEvent
 import de.franzsw.ststutor.livetutor.fakes.FakeSpeechToSpeechProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -348,11 +356,148 @@ class LiveTutorViewModelTest {
         collectorJob.cancel()
     }
 
+    @Test
+    fun useAdditionalSystemPromptTogglesAndPersistsThroughPort() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val viewModel = createViewModel(settingsFlow, provider, audio)
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.useAdditionalSystemPrompt)
+
+        viewModel.onAction(LiveTutorAction.SetUseAdditionalSystemPrompt(false))
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.useAdditionalSystemPrompt)
+        assertFalse(settingsFlow.value.useAdditionalSystemPrompt)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun summarizeSessionHandlesLoadingErrorRetryAndSuccessSave() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings().copy(summarizationModelName = "grok-4.7"))
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val summaryRepo = FakeSessionSummaryRepository()
+        var pendingResponse: CompletableDeferred<Result<SessionSummaryContent>>? = null
+        val summarizer = object : SessionSummarizer {
+            override suspend fun summarize(
+                transcript: List<TranscriptTurn>,
+                targetLanguage: String,
+                providerId: String,
+                modelName: String,
+                apiKey: String,
+            ): Result<SessionSummaryContent> = pendingResponse!!.await()
+        }
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = provider,
+            audio = audio,
+            summaryRepository = summaryRepo,
+            sessionSummarizer = summarizer,
+        )
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        viewModel.onAction(LiveTutorAction.StartSession)
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.USER, "Hola"))
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.ASSISTANT, "¡Hola!"))
+        advanceUntilIdle()
+
+        viewModel.onAction(LiveTutorAction.EndSession)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.showSummarizeSession)
+        assertFalse(viewModel.uiState.value.isSummarizing)
+
+        // First attempt fails
+        pendingResponse = CompletableDeferred()
+        viewModel.onAction(LiveTutorAction.SummarizeSession)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSummarizing)
+        assertNull(viewModel.uiState.value.summarizationError)
+
+        pendingResponse.complete(Result.failure(IllegalStateException("Network timeout")))
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isSummarizing)
+        assertEquals("Network timeout", viewModel.uiState.value.summarizationError)
+        assertTrue(viewModel.uiState.value.showSummarizeSession)
+        assertTrue(summaryRepo.items.value.isEmpty())
+
+        // Retry succeeds
+        pendingResponse = CompletableDeferred()
+        viewModel.onAction(LiveTutorAction.SummarizeSession)
+        runCurrent()
+        pendingResponse.complete(Result.success(SessionSummaryContent("Saludo inicial", "Practicamos saludos básicos.")))
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isSummarizing)
+        assertNull(viewModel.uiState.value.summarizationError)
+        assertFalse(viewModel.uiState.value.showSummarizeSession)
+        assertEquals(1, summaryRepo.items.value.size)
+        assertEquals("Saludo inicial", summaryRepo.items.value.single().topic)
+
+        collectorJob.cancel()
+    }
+
+    @Test
+    fun savedSummariesFilterByTargetLanguageAndSelectedSummaryFlowsIntoStartSession() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings(targetLanguage = "es"))
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val summaryRepo = FakeSessionSummaryRepository(
+            listOf(
+                SessionSummary("s1", "es", "Tapas", "Ordered tapas in Madrid.", 2_000L),
+                SessionSummary("s2", "hu", "Kávézó", "Ordered coffee in Budapest.", 3_000L),
+            ),
+        )
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = provider,
+            audio = audio,
+            summaryRepository = summaryRepo,
+        )
+
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals(listOf("s1"), viewModel.uiState.value.savedSummaries.map { it.id })
+
+        viewModel.onAction(LiveTutorAction.OpenPreviousSessionSheet)
+        assertTrue(viewModel.uiState.value.isPreviousSessionSheetVisible)
+
+        viewModel.onAction(LiveTutorAction.SelectPreviousSummary(summaryRepo.items.value.first()))
+        assertFalse(viewModel.uiState.value.isPreviousSessionSheetVisible)
+        assertEquals("s1", viewModel.uiState.value.selectedPreviousSummary?.id)
+
+        viewModel.onAction(LiveTutorAction.StartSession)
+        advanceUntilIdle()
+        val instructions = provider.createdConfigs.single().systemInstructions
+        assertTrue(instructions.contains("In the last session, the following was discussed:"))
+        assertTrue(instructions.contains("Ordered tapas in Madrid."))
+
+        // Switching target language filters savedSummaries and clears mismatched selection
+        settingsFlow.value = defaultSettings(targetLanguage = "hu")
+        advanceUntilIdle()
+        assertEquals(listOf("s2"), viewModel.uiState.value.savedSummaries.map { it.id })
+        assertNull(viewModel.uiState.value.selectedPreviousSummary)
+
+        collectorJob.cancel()
+    }
+
     private fun TestScope.createViewModel(
         settingsFlow: MutableStateFlow<TutorSessionSettings>,
         provider: FakeSpeechToSpeechProvider,
         audio: FakeAudioController,
         usagePort: TutorUsagePort? = null,
+        summaryRepository: SessionSummaryRepository? = null,
+        sessionSummarizer: SessionSummarizer? = null,
         bannerAutoDismissDelayMs: Long = 3_500L,
         idGenerator: () -> String = { "id-1" },
         onIncludeVocabularyUpdate: ((Boolean) -> Unit)? = null,
@@ -363,6 +508,9 @@ class LiveTutorViewModelTest {
             override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
                 settingsFlow.value = settingsFlow.value.copy(includeVocabularyInSession = enabled)
                 onIncludeVocabularyUpdate?.invoke(enabled)
+            }
+            override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) {
+                settingsFlow.value = settingsFlow.value.copy(useAdditionalSystemPrompt = enabled)
             }
         }
         val vocabularyPort = FakeTutorVocabularyPort()
@@ -386,8 +534,28 @@ class LiveTutorViewModelTest {
             sessionController = controller,
             settingsPort = settingsPort,
             usagePort = usagePort,
+            summaryRepository = summaryRepository,
+            sessionSummarizer = sessionSummarizer,
             bannerAutoDismissDelayMs = bannerAutoDismissDelayMs,
+            nowEpochMs = { 50_000L },
+            idGenerator = idGenerator,
         )
+    }
+
+    private class FakeSessionSummaryRepository(
+        initial: List<SessionSummary> = emptyList(),
+    ) : SessionSummaryRepository {
+        val items = MutableStateFlow(initial)
+
+        override fun observeByTargetLanguage(targetLanguage: String): Flow<List<SessionSummary>> =
+            items.map { list ->
+                list.filter { it.targetLanguage == targetLanguage }
+                    .sortedByDescending { it.createdAtEpochMs }
+            }
+
+        override suspend fun save(summary: SessionSummary) {
+            items.value = items.value.filterNot { it.id == summary.id } + summary
+        }
     }
 
     private fun defaultSettings(

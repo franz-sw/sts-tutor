@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.livetutor.domain
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -26,6 +28,7 @@ class TutorSessionController(
     private val usagePort: TutorUsagePort? = null,
     private val nowProvider: () -> Instant = { Clock.System.now() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val stopGraceTimeoutMs: Long = DEFAULT_STOP_GRACE_TIMEOUT_MS,
 ) {
     private val _uiState = MutableStateFlow(TutorSessionUiState())
     val uiState: StateFlow<TutorSessionUiState> = _uiState.asStateFlow()
@@ -34,8 +37,10 @@ class TutorSessionController(
     private var sessionJob: Job? = null
     private var connectedAt: Instant? = null
     private var activeSessionModel: String? = null
+    private var hadSpeechActivity: Boolean = false
+    private var pendingTranscriptSignal: CompletableDeferred<Unit>? = null
 
-    suspend fun start() {
+    suspend fun start(previousSessionSummary: String? = null) {
         val currentState = _uiState.value.connectionState
         if (currentState == TutorConnectionState.CONNECTING || currentState == TutorConnectionState.CONNECTED) {
             return
@@ -45,6 +50,8 @@ class TutorSessionController(
             connectionState = TutorConnectionState.CONNECTING,
             isMuted = audioController.isMuted.value,
         )
+        hadSpeechActivity = false
+        pendingTranscriptSignal = null
 
         val settings = try {
             settingsPort.getCurrentSettings()
@@ -94,7 +101,11 @@ class TutorSessionController(
             TutorSessionVocabulary()
         }
 
-        val instructions = promptBuilder.build(settings, vocabulary)
+        val instructions = promptBuilder.build(
+            settings = settings,
+            vocabulary = vocabulary,
+            previousSessionSummary = previousSessionSummary,
+        )
         val session = provider.createSession(
             VoiceSessionConfig(
                 modelName = settings.modelName,
@@ -151,6 +162,37 @@ class TutorSessionController(
 
     suspend fun stop() {
         val session = currentSession
+        val wasConnected = connectedAt != null
+        val shouldWaitForTranscript = session != null && wasConnected && hadSpeechActivity && stopGraceTimeoutMs > 0L
+        if (shouldWaitForTranscript) {
+            val signal = CompletableDeferred<Unit>()
+            pendingTranscriptSignal = signal
+            _uiState.update {
+                it.copy(
+                    connectionState = TutorConnectionState.DISCONNECTED,
+                    isAssistantSpeaking = false,
+                    isUserSpeaking = false,
+                    sessionStartedAtEpochMs = null,
+                    hasEndedSession = true,
+                    isFinalizingTranscript = true,
+                )
+            }
+            withContext(NonCancellable) {
+                try {
+                    audioController.stop()
+                } catch (_: Throwable) {
+                }
+            }
+            withTimeoutOrNull(stopGraceTimeoutMs) {
+                signal.await()
+            }
+            if (pendingTranscriptSignal === signal) {
+                pendingTranscriptSignal = null
+            }
+        } else {
+            pendingTranscriptSignal = null
+        }
+
         teardownResources(session)
         _uiState.update {
             it.copy(
@@ -158,6 +200,8 @@ class TutorSessionController(
                 isAssistantSpeaking = false,
                 isUserSpeaking = false,
                 sessionStartedAtEpochMs = null,
+                hasEndedSession = it.hasEndedSession || wasConnected,
+                isFinalizingTranscript = false,
             )
         }
     }
@@ -201,6 +245,9 @@ class TutorSessionController(
             }
 
             is VoiceSessionEvent.Disconnected -> {
+                val wasConnected = connectedAt != null
+                pendingTranscriptSignal?.cancel()
+                pendingTranscriptSignal = null
                 teardownResources(session)
                 _uiState.update {
                     it.copy(
@@ -208,6 +255,8 @@ class TutorSessionController(
                         isAssistantSpeaking = false,
                         isUserSpeaking = false,
                         sessionStartedAtEpochMs = null,
+                        hasEndedSession = it.hasEndedSession || wasConnected,
+                        isFinalizingTranscript = false,
                     )
                 }
             }
@@ -217,6 +266,7 @@ class TutorSessionController(
             }
 
             is VoiceSessionEvent.UserSpeechStarted -> {
+                hadSpeechActivity = true
                 audioController.flushPlayback()
                 _uiState.update {
                     it.copy(
@@ -227,12 +277,16 @@ class TutorSessionController(
             }
 
             is VoiceSessionEvent.UserSpeechStopped -> {
+                hadSpeechActivity = true
                 _uiState.update {
                     it.copy(isUserSpeaking = false)
                 }
             }
 
             is VoiceSessionEvent.AssistantSpeakingStateChanged -> {
+                if (event.isSpeaking) {
+                    hadSpeechActivity = true
+                }
                 _uiState.update {
                     it.copy(isAssistantSpeaking = event.isSpeaking)
                 }
@@ -260,12 +314,28 @@ class TutorSessionController(
                 }
             }
 
+            is VoiceSessionEvent.TranscriptReceived -> {
+                val trimmed = event.text.trim()
+                if (trimmed.isNotEmpty()) {
+                    hadSpeechActivity = true
+                    _uiState.update {
+                        it.copy(
+                            transcript = it.transcript + TranscriptTurn(role = event.role, text = trimmed),
+                        )
+                    }
+                    pendingTranscriptSignal?.complete(Unit)
+                }
+            }
+
             is VoiceSessionEvent.Error -> {
                 if (event.isRecoverable) {
                     _uiState.update {
                         it.copy(errorMessage = event.message)
                     }
                 } else {
+                    val wasConnected = connectedAt != null
+                    pendingTranscriptSignal?.cancel()
+                    pendingTranscriptSignal = null
                     teardownResources(session)
                     _uiState.update {
                         it.copy(
@@ -274,6 +344,8 @@ class TutorSessionController(
                             isUserSpeaking = false,
                             errorMessage = event.message,
                             sessionStartedAtEpochMs = null,
+                            hasEndedSession = it.hasEndedSession || wasConnected,
+                            isFinalizingTranscript = false,
                         )
                     }
                 }
@@ -323,5 +395,9 @@ class TutorSessionController(
         settings.modelName.isBlank() -> "Model name is not configured."
         settings.apiKey.isNullOrBlank() -> "Missing API key for provider '${settings.providerId}'."
         else -> null
+    }
+
+    companion object {
+        const val DEFAULT_STOP_GRACE_TIMEOUT_MS = 1_500L
     }
 }

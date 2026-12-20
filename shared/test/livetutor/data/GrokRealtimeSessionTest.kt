@@ -351,4 +351,39 @@ class GrokRealtimeSessionTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun transcriptEventsEmitUserAndAssistantTranscriptsIgnoringBlank() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val fakeSocket = FakeGrokRealtimeSocket()
+        val session = GrokVoiceProvider(
+            socketFactory = GrokSocketFactory { _, _ -> fakeSocket },
+            dispatcher = dispatcher,
+        ).createSession(testConfig())
+        val collected = mutableListOf<VoiceSessionEvent>()
+        val collectJob = launch(dispatcher) { session.events.collect { collected.add(it) } }
+
+        session.connect()
+        fakeSocket.emitServerFrame("""{"type":"conversation.item.input_audio_transcription.completed","transcript":"  Hola  "}""")
+        fakeSocket.emitServerFrame("""{"type":"conversation.item.input_audio_transcription.completed","transcript":"   "}""")
+        fakeSocket.emitServerFrame("""{"type":"response.output_audio_transcript.done","transcript":"¡Hola! ¿Cómo estás?"}""")
+
+        assertEquals(
+            listOf(
+                VoiceSessionEvent.Connected,
+                VoiceSessionEvent.TranscriptReceived(
+                    role = de.franzsw.ststutor.livetutor.domain.TranscriptRole.USER,
+                    text = "Hola",
+                ),
+                VoiceSessionEvent.TranscriptReceived(
+                    role = de.franzsw.ststutor.livetutor.domain.TranscriptRole.ASSISTANT,
+                    text = "¡Hola! ¿Cómo estás?",
+                ),
+            ),
+            collected,
+        )
+
+        collectJob.cancel()
+        session.disconnect()
+    }
 }

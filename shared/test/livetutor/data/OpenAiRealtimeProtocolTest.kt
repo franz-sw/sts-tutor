@@ -2,6 +2,7 @@ package de.franzsw.ststutor.livetutor.data
 
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -61,6 +62,9 @@ class OpenAiRealtimeProtocolTest {
         assertEquals("audio/pcm", output["format"]!!.jsonObject["type"]?.jsonPrimitive?.content)
         assertEquals(24000, output["format"]!!.jsonObject["rate"]?.jsonPrimitive?.int)
         assertEquals("marin", output["voice"]?.jsonPrimitive?.content)
+
+        val transcription = session["input_audio_transcription"]!!.jsonObject
+        assertEquals("gpt-4o-mini-transcribe", transcription["model"]?.jsonPrimitive?.content)
 
         val tools = session["tools"]!!.jsonArray
         assertEquals(1, tools.size)
@@ -165,5 +169,32 @@ class OpenAiRealtimeProtocolTest {
             parseOpenAiServerEvent("""{"type":"session.updated","event_id":"evt_1"}"""),
         )
         assertEquals("session.updated", unknown.type)
+    }
+
+    @Test
+    fun parsesUserAndAssistantTranscriptEvents() {
+        val userTranscript = assertIs<OpenAiServerEvent.TranscriptCompleted>(
+            parseOpenAiServerEvent(
+                """{"type":"conversation.item.input_audio_transcription.completed","item_id":"item_1","transcript":"Buenos días"}""",
+            ),
+        )
+        assertEquals(TranscriptRole.USER, userTranscript.role)
+        assertEquals("Buenos días", userTranscript.transcript)
+
+        val assistantOutputTranscript = assertIs<OpenAiServerEvent.TranscriptCompleted>(
+            parseOpenAiServerEvent(
+                """{"type":"response.output_audio_transcript.done","response_id":"resp_1","transcript":"¡Buenos días!"}""",
+            ),
+        )
+        assertEquals(TranscriptRole.ASSISTANT, assistantOutputTranscript.role)
+        assertEquals("¡Buenos días!", assistantOutputTranscript.transcript)
+
+        val assistantAliasTranscript = assertIs<OpenAiServerEvent.TranscriptCompleted>(
+            parseOpenAiServerEvent(
+                """{"type":"response.audio_transcript.done","response_id":"resp_2","transcript":"¿Qué tal?"}""",
+            ),
+        )
+        assertEquals(TranscriptRole.ASSISTANT, assistantAliasTranscript.role)
+        assertEquals("¿Qué tal?", assistantAliasTranscript.transcript)
     }
 }

@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.livetutor.presentation
 
 import de.franzsw.ststutor.livetutor.domain.MinorIssueFeedback
+import de.franzsw.ststutor.livetutor.domain.SessionSummary
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
 import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
 
@@ -21,6 +22,7 @@ data class LiveTutorUiState(
     val dailyUsageSeconds: Long = 0L,
     val isConfigured: Boolean = false,
     val includeVocabularyInSession: Boolean = true,
+    val useAdditionalSystemPrompt: Boolean = true,
     val connectionState: TutorConnectionState = TutorConnectionState.DISCONNECTED,
     val voiceVisualState: VoiceVisualState = VoiceVisualState.Idle,
     val isMuted: Boolean = false,
@@ -32,4 +34,10 @@ data class LiveTutorUiState(
     val permissionErrorMessage: String? = null,
     val isPermissionPermanentlyDenied: Boolean = false,
     val sessionStartedAtEpochMs: Long? = null,
+    val showSummarizeSession: Boolean = false,
+    val isSummarizing: Boolean = false,
+    val summarizationError: String? = null,
+    val savedSummaries: List<SessionSummary> = emptyList(),
+    val selectedPreviousSummary: SessionSummary? = null,
+    val isPreviousSessionSheetVisible: Boolean = false,
 )

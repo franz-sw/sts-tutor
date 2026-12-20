@@ -2,6 +2,7 @@ package de.franzsw.ststutor.livetutor.data
 
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -241,5 +242,32 @@ class GrokRealtimeProtocolTest {
             parseGrokServerEvent("""{"type":"session.updated","event_id":"evt_1"}"""),
         )
         assertEquals("session.updated", unknown.type)
+    }
+
+    @Test
+    fun parsesUserAndAssistantTranscriptEvents() {
+        val userTranscript = assertIs<GrokServerEvent.TranscriptCompleted>(
+            parseGrokServerEvent(
+                """{"type":"conversation.item.input_audio_transcription.completed","item_id":"item_1","transcript":"Szia, hogy vagy?"}""",
+            ),
+        )
+        assertEquals(TranscriptRole.USER, userTranscript.role)
+        assertEquals("Szia, hogy vagy?", userTranscript.transcript)
+
+        val assistantOutputTranscript = assertIs<GrokServerEvent.TranscriptCompleted>(
+            parseGrokServerEvent(
+                """{"type":"response.output_audio_transcript.done","response_id":"resp_1","transcript":"Jól vagyok, köszönöm!"}""",
+            ),
+        )
+        assertEquals(TranscriptRole.ASSISTANT, assistantOutputTranscript.role)
+        assertEquals("Jól vagyok, köszönöm!", assistantOutputTranscript.transcript)
+
+        val assistantAliasTranscript = assertIs<GrokServerEvent.TranscriptCompleted>(
+            parseGrokServerEvent(
+                """{"type":"response.audio_transcript.done","response_id":"resp_2","transcript":"Miről beszélgessünk?"}""",
+            ),
+        )
+        assertEquals(TranscriptRole.ASSISTANT, assistantAliasTranscript.role)
+        assertEquals("Miről beszélgessünk?", assistantAliasTranscript.transcript)
     }
 }

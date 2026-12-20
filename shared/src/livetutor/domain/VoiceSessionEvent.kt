@@ -1,5 +1,10 @@
 package de.franzsw.ststutor.livetutor.domain
 
+enum class TranscriptRole {
+    USER,
+    ASSISTANT,
+}
+
 sealed interface VoiceSessionEvent {
     data object Connected : VoiceSessionEvent
 
@@ -22,6 +27,11 @@ sealed interface VoiceSessionEvent {
     data class AssistantSpeakingStateChanged(val isSpeaking: Boolean) : VoiceSessionEvent
 
     data class ToolCallRequested(val request: ToolCallRequest) : VoiceSessionEvent
+
+    data class TranscriptReceived(
+        val role: TranscriptRole,
+        val text: String,
+    ) : VoiceSessionEvent
 
     data class Error(
         val message: String,

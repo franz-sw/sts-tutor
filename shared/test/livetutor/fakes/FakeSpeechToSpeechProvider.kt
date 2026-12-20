@@ -5,6 +5,7 @@ import de.franzsw.ststutor.livetutor.domain.RealtimeVoiceSession
 import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
 import de.franzsw.ststutor.livetutor.domain.ToolCallRequest
 import de.franzsw.ststutor.livetutor.domain.ToolCallResult
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionEvent
 import kotlinx.coroutines.channels.BufferOverflow
@@ -17,11 +18,18 @@ val DEFAULT_FAKE_MODEL_OPTIONS: List<ModelOption> = listOf(
     ModelOption(id = "fake-model-2", displayName = "Fake Model 2"),
 )
 
+val DEFAULT_FAKE_SUMMARIZATION_MODEL_OPTIONS: List<ModelOption> = listOf(
+    ModelOption(id = "fake-summary-1", displayName = "Fake Summary 1"),
+    ModelOption(id = "fake-summary-2", displayName = "Fake Summary 2"),
+)
+
 class FakeSpeechToSpeechProvider(
     override val id: String = "fake_provider",
     override val displayName: String = "Fake Speech-to-Speech Provider",
     override val supportedModels: List<ModelOption> = DEFAULT_FAKE_MODEL_OPTIONS,
     override val defaultModelName: String = DEFAULT_FAKE_MODEL_OPTIONS.first().id,
+    override val supportedSummarizationModels: List<ModelOption> = DEFAULT_FAKE_SUMMARIZATION_MODEL_OPTIONS,
+    override val defaultSummarizationModelName: String = DEFAULT_FAKE_SUMMARIZATION_MODEL_OPTIONS.first().id,
 ) : SpeechToSpeechProvider {
     private val _createdConfigs = mutableListOf<VoiceSessionConfig>()
     val createdConfigs: List<VoiceSessionConfig> get() = _createdConfigs.toList()
@@ -129,6 +137,10 @@ class FakeRealtimeVoiceSession(
 
     suspend fun simulateToolCall(request: ToolCallRequest) {
         _events.emit(VoiceSessionEvent.ToolCallRequested(request))
+    }
+
+    suspend fun simulateTranscript(role: TranscriptRole, text: String) {
+        _events.emit(VoiceSessionEvent.TranscriptReceived(role = role, text = text))
     }
 
     suspend fun simulateError(

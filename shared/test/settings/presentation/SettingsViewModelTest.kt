@@ -102,6 +102,14 @@ class SettingsViewModelTest {
             appSettings.update { it.copy(includeVocabularyInSession = enabled) }
         }
 
+        override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) {
+            appSettings.update { it.copy(useAdditionalSystemPrompt = enabled) }
+        }
+
+        override suspend fun updateSummarizationModelName(modelName: String) {
+            appSettings.update { it.copy(summarizationModelName = modelName) }
+        }
+
         override suspend fun saveApiKey(providerId: String, apiKey: String) {
             keys.update { it + (providerId to apiKey) }
         }
@@ -144,6 +152,28 @@ class SettingsViewModelTest {
 
         override fun defaultModelNameForProvider(providerId: String): String? =
             defaultsByProvider[providerId]
+
+        private val summarizationModelsByProvider = mapOf(
+            "grok_voice" to listOf(
+                ProviderModelOption(id = "grok-4.7", displayName = "Grok 4.7"),
+                ProviderModelOption(id = "grok-4.6", displayName = "Grok 4.6"),
+            ),
+            "other_voice" to listOf(
+                ProviderModelOption(id = "other-summary-1", displayName = "Other Summary 1"),
+                ProviderModelOption(id = "other-summary-2", displayName = "Other Summary 2"),
+            ),
+        )
+
+        private val defaultSummarizationByProvider = mapOf(
+            "grok_voice" to "grok-4.7",
+            "other_voice" to "other-summary-1",
+        )
+
+        override fun summarizationModelsForProvider(providerId: String): List<ProviderModelOption> =
+            summarizationModelsByProvider[providerId].orEmpty()
+
+        override fun defaultSummarizationModelNameForProvider(providerId: String): String? =
+            defaultSummarizationByProvider[providerId]
 
         override fun defaultProviderId(): String? = providers.firstOrNull()?.id
     }
@@ -520,6 +550,34 @@ class SettingsViewModelTest {
         viewModel.onAction(SettingsAction.SelectModel("other-voice-2.0"))
         assertFalse(viewModel.uiState.value.showModelPicker)
         assertEquals("other-voice-2.0", viewModel.uiState.value.modelName)
+
+        viewModel.onAction(SettingsAction.OpenSummarizationModelPicker)
+        assertTrue(viewModel.uiState.value.showSummarizationModelPicker)
+
+        viewModel.onAction(SettingsAction.DismissSummarizationModelPicker)
+        assertFalse(viewModel.uiState.value.showSummarizationModelPicker)
+
+        viewModel.onAction(SettingsAction.OpenSummarizationModelPicker)
+        viewModel.onAction(SettingsAction.SelectSummarizationModel("other-summary-2"))
+        assertFalse(viewModel.uiState.value.showSummarizationModelPicker)
+        assertEquals("other-summary-2", viewModel.uiState.value.summarizationModelName)
+        assertEquals("other-summary-2", repository.currentSettings().summarizationModelName)
+    }
+
+    @Test
+    fun switchingProviderResetsUnsupportedSummarizationModelToNewProviderDefault() = runTest {
+        val repository = FakeSettingsRepository(
+            AppSettings(providerId = "grok_voice", summarizationModelName = "grok-4.6"),
+        )
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        assertEquals("grok-4.6", viewModel.uiState.value.summarizationModelName)
+
+        viewModel.onAction(SettingsAction.SelectProvider("other_voice"))
+
+        assertEquals("other_voice", viewModel.uiState.value.providerId)
+        assertEquals("other-summary-1", viewModel.uiState.value.summarizationModelName)
+        assertEquals("other-summary-1", repository.currentSettings().summarizationModelName)
     }
 
     @Test

@@ -10,6 +10,8 @@ interface SpeechToSpeechProvider {
     val displayName: String
     val supportedModels: List<ModelOption>
     val defaultModelName: String
+    val supportedSummarizationModels: List<ModelOption>
+    val defaultSummarizationModelName: String
 
     fun createSession(config: VoiceSessionConfig): RealtimeVoiceSession
 }

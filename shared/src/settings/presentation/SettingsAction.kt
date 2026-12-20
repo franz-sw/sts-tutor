@@ -24,6 +24,10 @@ sealed interface SettingsAction {
     data object DismissModelPicker : SettingsAction
     data class SelectModel(val modelName: String) : SettingsAction
 
+    data object OpenSummarizationModelPicker : SettingsAction
+    data object DismissSummarizationModelPicker : SettingsAction
+    data class SelectSummarizationModel(val modelName: String) : SettingsAction
+
     data class UpdateAdditionalSystemPromptDraft(val value: String) : SettingsAction
     data object SaveAdditionalSystemPrompt : SettingsAction
     data object ResetAdditionalSystemPrompt : SettingsAction

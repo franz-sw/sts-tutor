@@ -30,6 +30,12 @@ data class TutorSessionUiState(
     val isMuted: Boolean = false,
     val minorIssues: List<MinorIssueFeedback> = emptyList(),
     val vocabularyNotifications: List<VocabularyActivityNotification> = emptyList(),
+    val transcript: List<TranscriptTurn> = emptyList(),
+    val isFinalizingTranscript: Boolean = false,
+    val hasEndedSession: Boolean = false,
     val errorMessage: String? = null,
     val sessionStartedAtEpochMs: Long? = null,
-)
+) {
+    val canSummarize: Boolean
+        get() = hasEndedSession && !isFinalizingTranscript && transcript.isNotEmpty()
+}

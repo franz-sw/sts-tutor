@@ -173,4 +173,54 @@ class TutorPromptBuilderTest {
         assertContains(prompt, "written in en")
         assertContains(prompt, "save_unknown_vocabulary")
     }
+
+    @Test
+    fun disabledUseAdditionalSystemPromptOmitsAdditionalInstructions() {
+        val settings = TutorSessionSettings(
+            targetLanguage = "es",
+            userLanguage = "en",
+            cefrLevelCode = "B1",
+            providerId = "grok_voice",
+            modelName = "grok-voice-3.0",
+            apiKey = "secret",
+            additionalSystemPrompt = "Speak like a pirate.",
+            useAdditionalSystemPrompt = false,
+        )
+        val basePrompt = builder.build(settings.copy(additionalSystemPrompt = "", useAdditionalSystemPrompt = true))
+        assertEquals(basePrompt, builder.build(settings))
+    }
+
+    @Test
+    fun previousSessionSummaryAppendsAfterBaseAndOptionalAdditionalPrompt() {
+        val settings = TutorSessionSettings(
+            targetLanguage = "es",
+            userLanguage = "en",
+            cefrLevelCode = "B1",
+            providerId = "grok_voice",
+            modelName = "grok-voice-3.0",
+            apiKey = "secret",
+            additionalSystemPrompt = "Extra instruction.",
+            useAdditionalSystemPrompt = true,
+        )
+        val basePrompt = builder.build(settings.copy(additionalSystemPrompt = ""))
+        val summaryText = "We practiced ordering tapas in Madrid."
+
+        val withAdditionalAndSummary = builder.build(
+            settings = settings,
+            previousSessionSummary = summaryText,
+        )
+        assertEquals(
+            "$basePrompt\n\nExtra instruction.\n\nIn the last session, the following was discussed:\n$summaryText",
+            withAdditionalAndSummary,
+        )
+
+        val withoutAdditionalWithSummary = builder.build(
+            settings = settings.copy(useAdditionalSystemPrompt = false),
+            previousSessionSummary = summaryText,
+        )
+        assertEquals(
+            "$basePrompt\n\nIn the last session, the following was discussed:\n$summaryText",
+            withoutAdditionalWithSummary,
+        )
+    }
 }

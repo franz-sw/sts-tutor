@@ -24,6 +24,34 @@ import kotlin.test.assertTrue
 
 class AndroidSettingsLocalDataSourceTest {
     @Test
+    fun useAdditionalSystemPromptAndSummarizationModelSurviveDataStoreReopen() = runTest {
+        val directory = Files.createTempDirectory("app-settings-summarization-test").toFile()
+        val promptToggleFile = directory.resolve("use_additional_prompt.preferences_pb")
+        val modelFile = directory.resolve("summarization_model.preferences_pb")
+
+        try {
+            withDataStore(promptToggleFile) { source ->
+                assertTrue(source.settings.first().useAdditionalSystemPrompt)
+                source.updateUseAdditionalSystemPrompt(false)
+            }
+            withDataStore(promptToggleFile) { source ->
+                assertFalse(source.settings.first().useAdditionalSystemPrompt)
+            }
+
+            // FileStorage cannot replace an existing file on the Windows JVM.
+            withDataStore(modelFile) { source ->
+                assertEquals(AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME, source.settings.first().summarizationModelName)
+                source.updateSummarizationModelName("grok-4.6")
+            }
+            withDataStore(modelFile) { source ->
+                assertEquals("grok-4.6", source.settings.first().summarizationModelName)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun includeVocabularyInSessionDefaultsToTrueAndFalseSurvivesReopen() = runTest {
         val directory = Files.createTempDirectory("app-settings-vocabulary-test").toFile()
         val file = directory.resolve("vocabulary.preferences_pb")

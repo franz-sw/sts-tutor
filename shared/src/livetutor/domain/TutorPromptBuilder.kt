@@ -5,6 +5,7 @@ class TutorPromptBuilder {
     fun build(
         settings: TutorSessionSettings,
         vocabulary: TutorSessionVocabulary = TutorSessionVocabulary(),
+        previousSessionSummary: String? = null,
     ): String {
         val targetLang = settings.targetLanguage.trim().ifBlank { "es" }
         val userLang = settings.userLanguage.trim().ifBlank { "en" }
@@ -41,7 +42,16 @@ class TutorPromptBuilder {
         }.trimEnd()
 
         val additionalPrompt = settings.additionalSystemPrompt
-        return if (additionalPrompt.isBlank()) basePrompt else "$basePrompt\n\n$additionalPrompt"
+        val withAdditional = if (settings.useAdditionalSystemPrompt && additionalPrompt.isNotBlank()) {
+            "$basePrompt\n\n$additionalPrompt"
+        } else {
+            basePrompt
+        }
+        return if (previousSessionSummary.isNullOrBlank()) {
+            withAdditional
+        } else {
+            "$withAdditional\n\nIn the last session, the following was discussed:\n${previousSessionSummary.trim()}"
+        }
     }
 
     private fun normalizeCefr(code: String): String =

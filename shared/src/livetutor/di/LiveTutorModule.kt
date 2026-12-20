@@ -1,9 +1,13 @@
 package de.franzsw.ststutor.livetutor.di
 
 import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
+import de.franzsw.ststutor.livetutor.data.OpenAiCompatibleSessionSummarizer
 import de.franzsw.ststutor.livetutor.data.OpenAiVoiceProvider
+import de.franzsw.ststutor.livetutor.data.SessionSummaryRepositoryImpl
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.ProviderRegistry
+import de.franzsw.ststutor.livetutor.domain.SessionSummarizer
+import de.franzsw.ststutor.livetutor.domain.SessionSummaryRepository
 import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
 import de.franzsw.ststutor.livetutor.domain.TutorPromptBuilder
 import de.franzsw.ststutor.livetutor.domain.TutorSessionController
@@ -29,6 +33,8 @@ val livetutorModule = module {
     }
     single { TutorPromptBuilder() }
     single { TutorToolExecutor(vocabularyPort = get()) }
+    single<SessionSummaryRepository> { SessionSummaryRepositoryImpl(dao = get()) }
+    single<SessionSummarizer> { OpenAiCompatibleSessionSummarizer(httpClient = get()) }
     factory {
         TutorSessionController(
             settingsPort = get(),
@@ -45,6 +51,8 @@ val livetutorModule = module {
             sessionController = get(),
             settingsPort = get(),
             usagePort = get(),
+            summaryRepository = get(),
+            sessionSummarizer = get(),
         )
     }
 }

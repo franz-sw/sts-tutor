@@ -288,6 +288,18 @@ internal class GrokRealtimeSession(
                 )
             }
 
+            is GrokServerEvent.TranscriptCompleted -> {
+                val text = event.transcript.trim()
+                if (text.isNotEmpty()) {
+                    _events.emit(
+                        VoiceSessionEvent.TranscriptReceived(
+                            role = event.role,
+                            text = text,
+                        ),
+                    )
+                }
+            }
+
             is GrokServerEvent.Error -> {
                 val isAuth = isAuthErrorPayload(event)
                 _events.emit(

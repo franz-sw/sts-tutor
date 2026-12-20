@@ -130,6 +130,17 @@ class SettingsRepositoryImpl(
         localDataSource.updateIncludeVocabularyInSession(enabled)
     }
 
+    override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) {
+        localDataSource.updateUseAdditionalSystemPrompt(enabled)
+    }
+
+    override suspend fun updateSummarizationModelName(modelName: String) {
+        val trimmed = modelName.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateSummarizationModelName(trimmed)
+        }
+    }
+
     override suspend fun saveApiKey(providerId: String, apiKey: String) {
         val trimmedProvider = providerId.trim()
         val trimmedKey = apiKey.trim()

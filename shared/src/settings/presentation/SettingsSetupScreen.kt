@@ -75,6 +75,7 @@ fun SettingsSetupScreen(
     ClearApiKeyDialog(state = state, onAction = onAction)
     ProviderPickerDialog(state = state, onAction = onAction)
     ModelPickerDialog(state = state, onAction = onAction)
+    SummarizationModelPickerDialog(state = state, onAction = onAction)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -174,6 +175,16 @@ internal fun SettingsSetupContent(
                 label = "Model",
                 selectedValue = selectedModelLabel,
                 onClick = { onAction(SettingsAction.OpenModelPicker) },
+            )
+
+            val selectedSummarizationModelLabel = state.availableSummarizationModels
+                .firstOrNull { it.id == state.summarizationModelName }
+                ?.displayName
+                ?: state.summarizationModelName
+            PickerSelectorRow(
+                label = "Summarization Model",
+                selectedValue = selectedSummarizationModelLabel,
+                onClick = { onAction(SettingsAction.OpenSummarizationModelPicker) },
             )
         }
     }
@@ -461,6 +472,55 @@ internal fun ModelPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { onAction(SettingsAction.DismissModelPicker) }) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun SummarizationModelPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showSummarizationModelPicker) return
+    AlertDialog(
+        onDismissRequest = { onAction(SettingsAction.DismissSummarizationModelPicker) },
+        title = { Text("Select Summarization Model") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.availableSummarizationModels.forEach { option ->
+                    val selected = state.summarizationModelName == option.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(SettingsAction.SelectSummarizationModel(option.id)) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onAction(SettingsAction.SelectSummarizationModel(option.id)) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            Text(
+                                text = option.id,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(SettingsAction.DismissSummarizationModelPicker) }) {
                 Text("Close")
             }
         },

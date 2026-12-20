@@ -3,6 +3,7 @@ package de.franzsw.ststutor.livetutor.data
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -30,7 +31,14 @@ internal data class OpenAiSessionConfig(
     val type: String = "realtime",
     val instructions: String,
     val audio: OpenAiAudioConfig,
+    @SerialName("input_audio_transcription")
+    val inputAudioTranscription: OpenAiInputAudioTranscriptionConfig = OpenAiInputAudioTranscriptionConfig(),
     val tools: List<OpenAiToolDefinition> = emptyList(),
+)
+
+@Serializable
+internal data class OpenAiInputAudioTranscriptionConfig(
+    val model: String = "gpt-4o-mini-transcribe",
 )
 
 @Serializable
@@ -135,6 +143,16 @@ internal data class OpenAiFunctionCallDonePayload(
 )
 
 @Serializable
+internal data class OpenAiTranscriptDonePayload(
+    val type: String = "",
+    val transcript: String = "",
+    @SerialName("item_id")
+    val itemId: String? = null,
+    @SerialName("response_id")
+    val responseId: String? = null,
+)
+
+@Serializable
 internal data class OpenAiErrorPayload(
     val type: String = "",
     val error: OpenAiErrorDetail? = null,
@@ -167,6 +185,11 @@ internal sealed interface OpenAiServerEvent {
         val callId: String,
         val name: String,
         val argumentsJson: String,
+    ) : OpenAiServerEvent
+
+    data class TranscriptCompleted(
+        val role: TranscriptRole,
+        val transcript: String,
     ) : OpenAiServerEvent
 
     data class Error(
@@ -210,6 +233,24 @@ internal fun parseOpenAiServerEvent(rawJson: String): OpenAiServerEvent {
                 callId = payload.callId,
                 name = payload.name,
                 argumentsJson = payload.arguments,
+            )
+        }
+
+        "conversation.item.input_audio_transcription.completed" -> {
+            val payload = openAiJson.decodeFromString<OpenAiTranscriptDonePayload>(rawJson)
+            OpenAiServerEvent.TranscriptCompleted(
+                role = TranscriptRole.USER,
+                transcript = payload.transcript,
+            )
+        }
+
+        "response.output_audio_transcript.done",
+        "response.audio_transcript.done",
+        -> {
+            val payload = openAiJson.decodeFromString<OpenAiTranscriptDonePayload>(rawJson)
+            OpenAiServerEvent.TranscriptCompleted(
+                role = TranscriptRole.ASSISTANT,
+                transcript = payload.transcript,
             )
         }
 

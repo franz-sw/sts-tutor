@@ -18,4 +18,6 @@ interface SettingsLocalDataSource {
     suspend fun resetAdditionalSystemPrompt()
     suspend fun savePromptHistory(entries: List<PromptHistoryEntry>)
     suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
+    suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean)
+    suspend fun updateSummarizationModelName(modelName: String)
 }

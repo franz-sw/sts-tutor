@@ -351,4 +351,39 @@ class OpenAiRealtimeSessionTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun transcriptEventsEmitUserAndAssistantTranscriptsIgnoringBlank() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val fakeSocket = FakeOpenAiRealtimeSocket()
+        val session = OpenAiVoiceProvider(
+            socketFactory = OpenAiSocketFactory { _, _ -> fakeSocket },
+            dispatcher = dispatcher,
+        ).createSession(testConfig())
+        val collected = mutableListOf<VoiceSessionEvent>()
+        val collectJob = launch(dispatcher) { session.events.collect { collected.add(it) } }
+
+        session.connect()
+        fakeSocket.emitServerFrame("""{"type":"conversation.item.input_audio_transcription.completed","transcript":"  Bonjour  "}""")
+        fakeSocket.emitServerFrame("""{"type":"conversation.item.input_audio_transcription.completed","transcript":"   "}""")
+        fakeSocket.emitServerFrame("""{"type":"response.output_audio_transcript.done","transcript":"Bonjour ! Comment allez-vous ?"}""")
+
+        assertEquals(
+            listOf(
+                VoiceSessionEvent.Connected,
+                VoiceSessionEvent.TranscriptReceived(
+                    role = de.franzsw.ststutor.livetutor.domain.TranscriptRole.USER,
+                    text = "Bonjour",
+                ),
+                VoiceSessionEvent.TranscriptReceived(
+                    role = de.franzsw.ststutor.livetutor.domain.TranscriptRole.ASSISTANT,
+                    text = "Bonjour ! Comment allez-vous ?",
+                ),
+            ),
+            collected,
+        )
+
+        collectJob.cancel()
+        session.disconnect()
+    }
 }

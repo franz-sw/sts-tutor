@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -501,6 +502,99 @@ class TutorSessionControllerTest {
         assertNull(controller.uiState.value.sessionStartedAtEpochMs)
     }
 
+    @Test
+    fun transcriptEventsAccumulateInOrderAndResetOnNewSession() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.USER, "  Hola  "))
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.ASSISTANT, "   "))
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.ASSISTANT, "¿Cómo estás?"))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                TranscriptTurn(TranscriptRole.USER, "Hola"),
+                TranscriptTurn(TranscriptRole.ASSISTANT, "¿Cómo estás?"),
+            ),
+            controller.uiState.value.transcript,
+        )
+
+        controller.stop()
+        advanceUntilIdle()
+        assertTrue(controller.uiState.value.hasEndedSession)
+        assertTrue(controller.uiState.value.canSummarize)
+
+        controller.start()
+        advanceUntilIdle()
+        assertEquals(emptyList(), controller.uiState.value.transcript)
+        assertFalse(controller.uiState.value.hasEndedSession)
+        assertFalse(controller.uiState.value.canSummarize)
+    }
+
+    @Test
+    fun stopWithSpeechActivityWaitsForPendingTranscriptUpToGraceWindow() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+        session.emitEvent(VoiceSessionEvent.UserSpeechStarted)
+        advanceUntilIdle()
+
+        val stopJob = launch {
+            controller.stop()
+        }
+        kotlinx.coroutines.yield()
+
+        assertTrue(controller.uiState.value.isFinalizingTranscript)
+        assertTrue(controller.uiState.value.hasEndedSession)
+        assertFalse(controller.uiState.value.canSummarize)
+
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.USER, "Gracias"))
+        stopJob.join()
+
+        assertFalse(controller.uiState.value.isFinalizingTranscript)
+        assertTrue(controller.uiState.value.canSummarize)
+        assertEquals(listOf(TranscriptTurn(TranscriptRole.USER, "Gracias")), controller.uiState.value.transcript)
+    }
+
+    @Test
+    fun startWithPreviousSessionSummaryIncludesItInSystemInstructions() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings(),
+            provider = provider,
+            audioController = audio,
+        )
+
+        controller.start(previousSessionSummary = "Discussed ordering coffee in Madrid.")
+        advanceUntilIdle()
+
+        val instructions = provider.createdConfigs.single().systemInstructions
+        assertContains(instructions, "In the last session, the following was discussed:")
+        assertContains(instructions, "Discussed ordering coffee in Madrid.")
+    }
+
     private fun TestScope.createController(
         testScope: kotlinx.coroutines.CoroutineScope,
         settings: TutorSessionSettings,
@@ -515,6 +609,7 @@ class TutorSessionControllerTest {
             override suspend fun getCurrentSettings(): TutorSessionSettings = settingsUpdates.value
             override fun observeSettings(): Flow<TutorSessionSettings> = settingsUpdates
             override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) = Unit
+            override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) = Unit
         }
         return TutorSessionController(
             settingsPort = settingsPort,

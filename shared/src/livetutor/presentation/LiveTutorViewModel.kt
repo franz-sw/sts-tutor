@@ -3,6 +3,9 @@ package de.franzsw.ststutor.livetutor.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
+import de.franzsw.ststutor.livetutor.domain.SessionSummarizer
+import de.franzsw.ststutor.livetutor.domain.SessionSummary
+import de.franzsw.ststutor.livetutor.domain.SessionSummaryRepository
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
 import de.franzsw.ststutor.livetutor.domain.TutorSessionController
 import de.franzsw.ststutor.livetutor.domain.TutorSessionSettings
@@ -29,13 +32,20 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 class LiveTutorViewModel(
     private val sessionController: TutorSessionController,
     private val settingsPort: TutorSettingsPort,
     private val usagePort: TutorUsagePort? = null,
+    private val summaryRepository: SessionSummaryRepository? = null,
+    private val sessionSummarizer: SessionSummarizer? = null,
     private val bannerAutoDismissDelayMs: Long = DEFAULT_BANNER_AUTO_DISMISS_DELAY_MS,
+    private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val idGenerator: () -> String = { generateId() },
 ) : ViewModel() {
 
     private data class PermissionBannerState(
@@ -43,9 +53,18 @@ class LiveTutorViewModel(
         val isPermanentlyDenied: Boolean = false,
     )
 
+    private data class SummarizationLocalState(
+        val isGenerating: Boolean = false,
+        val hasSavedCurrentSession: Boolean = false,
+        val errorMessage: String? = null,
+    )
+
     private val dismissedIssueIds = MutableStateFlow<Set<String>>(emptySet())
     private val activeVocabularyBanner = MutableStateFlow<VocabularyActivityNotification?>(null)
     private val permissionState = MutableStateFlow(PermissionBannerState())
+    private val summarizationState = MutableStateFlow(SummarizationLocalState())
+    private val selectedPreviousSummary = MutableStateFlow<SessionSummary?>(null)
+    private val isPreviousSessionSheetVisible = MutableStateFlow(false)
 
     private var bannerDismissJob: Job? = null
     private var lastSeenNotificationId: String? = null
@@ -57,42 +76,108 @@ class LiveTutorViewModel(
             usageFlow.map { dailySeconds -> settings to dailySeconds }
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val savedSummariesFlow = settingsPort.observeSettings()
+        .map { it.targetLanguage }
+        .distinctUntilChanged()
+        .flatMapLatest { targetLanguage ->
+            summaryRepository?.observeByTargetLanguage(targetLanguage) ?: flowOf(emptyList())
+        }
+
+    private val summaryUiContextFlow = combine(
+        summarizationState,
+        savedSummariesFlow,
+        selectedPreviousSummary,
+        isPreviousSessionSheetVisible,
+    ) { sumState, savedSummaries, selectedSummary, sheetVisible ->
+        SummaryUiContext(
+            summarizationState = sumState,
+            savedSummaries = savedSummaries,
+            selectedPreviousSummary = selectedSummary,
+            isPreviousSessionSheetVisible = sheetVisible,
+        )
+    }
+
+    private data class SummaryUiContext(
+        val summarizationState: SummarizationLocalState,
+        val savedSummaries: List<SessionSummary>,
+        val selectedPreviousSummary: SessionSummary?,
+        val isPreviousSessionSheetVisible: Boolean,
+    )
+
     val uiState: StateFlow<LiveTutorUiState> = combine(
-        sessionController.uiState,
-        settingsWithDailyUsage,
-        dismissedIssueIds,
-        activeVocabularyBanner,
-        permissionState,
-    ) { sessionState, (settings, dailySeconds), dismissedIds, banner, permission ->
+        combine(
+            sessionController.uiState,
+            settingsWithDailyUsage,
+            dismissedIssueIds,
+            activeVocabularyBanner,
+            permissionState,
+        ) { sessionState, (settings, dailySeconds), dismissedIds, banner, permission ->
+            CoreUiContext(
+                sessionState = sessionState,
+                settings = settings,
+                dailySeconds = dailySeconds,
+                dismissedIds = dismissedIds,
+                banner = banner,
+                permission = permission,
+            )
+        },
+        summaryUiContextFlow,
+    ) { core, summaryContext ->
+        val sessionState = core.sessionState
+        val settings = core.settings
         val isConfigured = settings.isConfiguredForSession()
         val visibleIssues = sessionState.minorIssues
-            .filterNot { it.id in dismissedIds }
+            .filterNot { it.id in core.dismissedIds }
             .asReversed()
+        val sumLocal = summaryContext.summarizationState
+        val isFinalizingOrGenerating = sessionState.isFinalizingTranscript || sumLocal.isGenerating
+        val showSummarize = sessionState.hasEndedSession &&
+            !sumLocal.hasSavedCurrentSession &&
+            (sessionState.isFinalizingTranscript || sessionState.transcript.isNotEmpty())
+        val effectiveSelectedSummary = summaryContext.selectedPreviousSummary
+            ?.takeIf { it.targetLanguage == settings.targetLanguage }
 
         LiveTutorUiState(
             targetLanguage = settings.targetLanguage,
             userLanguage = settings.userLanguage,
             cefrLevelCode = settings.cefrLevelCode,
             modelName = settings.modelName,
-            dailyUsageSeconds = dailySeconds,
+            dailyUsageSeconds = core.dailySeconds,
             isConfigured = isConfigured,
             includeVocabularyInSession = settings.includeVocabularyInSession,
+            useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
             connectionState = sessionState.connectionState,
             voiceVisualState = mapVoiceVisualState(sessionState),
             isMuted = sessionState.isMuted,
             isAssistantSpeaking = sessionState.isAssistantSpeaking,
             isUserSpeaking = sessionState.isUserSpeaking,
             visibleMinorIssues = visibleIssues,
-            activeVocabularyBanner = banner,
+            activeVocabularyBanner = core.banner,
             errorMessage = sessionState.errorMessage,
-            permissionErrorMessage = permission.errorMessage,
-            isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
+            permissionErrorMessage = core.permission.errorMessage,
+            isPermissionPermanentlyDenied = core.permission.isPermanentlyDenied,
             sessionStartedAtEpochMs = sessionState.sessionStartedAtEpochMs,
+            showSummarizeSession = showSummarize,
+            isSummarizing = isFinalizingOrGenerating,
+            summarizationError = sumLocal.errorMessage,
+            savedSummaries = summaryContext.savedSummaries,
+            selectedPreviousSummary = effectiveSelectedSummary,
+            isPreviousSessionSheetVisible = summaryContext.isPreviousSessionSheetVisible,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LiveTutorUiState(),
+    )
+
+    private data class CoreUiContext(
+        val sessionState: TutorSessionUiState,
+        val settings: TutorSessionSettings,
+        val dailySeconds: Long,
+        val dismissedIds: Set<String>,
+        val banner: VocabularyActivityNotification?,
+        val permission: PermissionBannerState,
     )
 
     init {
@@ -124,11 +209,7 @@ class LiveTutorViewModel(
             is LiveTutorAction.StartSession,
             is LiveTutorAction.RetrySession,
             -> {
-                permissionState.value = PermissionBannerState()
-                dismissedIssueIds.value = emptySet()
-                viewModelScope.launch {
-                    sessionController.start()
-                }
+                startSessionWithSelectedContext()
             }
 
             is LiveTutorAction.EndSession -> {
@@ -159,11 +240,7 @@ class LiveTutorViewModel(
             is LiveTutorAction.AudioPermissionResult -> {
                 when (action.permissionState) {
                     AudioPermissionState.Granted -> {
-                        permissionState.value = PermissionBannerState()
-                        dismissedIssueIds.value = emptySet()
-                        viewModelScope.launch {
-                            sessionController.start()
-                        }
+                        startSessionWithSelectedContext()
                     }
 
                     AudioPermissionState.Denied -> {
@@ -191,6 +268,104 @@ class LiveTutorViewModel(
                     settingsPort.updateIncludeVocabularyInSession(action.enabled)
                 }
             }
+
+            is LiveTutorAction.SetUseAdditionalSystemPrompt -> {
+                viewModelScope.launch {
+                    settingsPort.updateUseAdditionalSystemPrompt(action.enabled)
+                }
+            }
+
+            is LiveTutorAction.SummarizeSession -> {
+                summarizeCurrentSession()
+            }
+
+            is LiveTutorAction.OpenPreviousSessionSheet -> {
+                isPreviousSessionSheetVisible.value = true
+            }
+
+            is LiveTutorAction.DismissPreviousSessionSheet -> {
+                isPreviousSessionSheetVisible.value = false
+            }
+
+            is LiveTutorAction.SelectPreviousSummary -> {
+                selectedPreviousSummary.value = action.summary
+                isPreviousSessionSheetVisible.value = false
+            }
+
+            is LiveTutorAction.ClearPreviousSummary -> {
+                selectedPreviousSummary.value = null
+            }
+        }
+    }
+
+    private fun startSessionWithSelectedContext() {
+        permissionState.value = PermissionBannerState()
+        dismissedIssueIds.value = emptySet()
+        summarizationState.value = SummarizationLocalState()
+        isPreviousSessionSheetVisible.value = false
+        viewModelScope.launch {
+            val settings = settingsPort.getCurrentSettings()
+            val previousSummaryText = selectedPreviousSummary.value
+                ?.takeIf { it.targetLanguage == settings.targetLanguage }
+                ?.summary
+            sessionController.start(previousSessionSummary = previousSummaryText)
+        }
+    }
+
+    private fun summarizeCurrentSession() {
+        val currentSumState = summarizationState.value
+        val sessionState = sessionController.uiState.value
+        if (currentSumState.isGenerating || sessionState.isFinalizingTranscript) return
+
+        val summarizer = sessionSummarizer ?: return
+        val repository = summaryRepository ?: return
+
+        if (sessionState.transcript.isEmpty()) {
+            summarizationState.update {
+                it.copy(errorMessage = "No conversation transcript available to summarize.")
+            }
+            return
+        }
+
+        summarizationState.update {
+            it.copy(isGenerating = true, errorMessage = null)
+        }
+
+        viewModelScope.launch {
+            val settings = settingsPort.getCurrentSettings()
+            val result = summarizer.summarize(
+                transcript = sessionState.transcript,
+                targetLanguage = settings.targetLanguage,
+                providerId = settings.providerId,
+                modelName = settings.summarizationModelName,
+                apiKey = settings.apiKey.orEmpty(),
+            )
+            result.fold(
+                onSuccess = { content ->
+                    repository.save(
+                        SessionSummary(
+                            id = idGenerator(),
+                            targetLanguage = settings.targetLanguage,
+                            topic = content.topic,
+                            summary = content.summary,
+                            createdAtEpochMs = nowEpochMs(),
+                        ),
+                    )
+                    summarizationState.value = SummarizationLocalState(
+                        isGenerating = false,
+                        hasSavedCurrentSession = true,
+                        errorMessage = null,
+                    )
+                },
+                onFailure = { error ->
+                    summarizationState.update {
+                        it.copy(
+                            isGenerating = false,
+                            errorMessage = error.message ?: "Failed to generate session summary.",
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -250,5 +425,8 @@ class LiveTutorViewModel(
 
     companion object {
         const val DEFAULT_BANNER_AUTO_DISMISS_DELAY_MS = 3_500L
+
+        @OptIn(ExperimentalUuidApi::class)
+        private fun generateId(): String = Uuid.random().toString()
     }
 }

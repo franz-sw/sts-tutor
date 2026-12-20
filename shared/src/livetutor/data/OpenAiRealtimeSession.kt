@@ -306,6 +306,18 @@ internal class OpenAiRealtimeSession(
                 )
             }
 
+            is OpenAiServerEvent.TranscriptCompleted -> {
+                val text = event.transcript.trim()
+                if (text.isNotEmpty()) {
+                    _events.emit(
+                        VoiceSessionEvent.TranscriptReceived(
+                            role = event.role,
+                            text = text,
+                        ),
+                    )
+                }
+            }
+
             is OpenAiServerEvent.Error -> {
                 val isAuth = isAuthErrorPayload(event)
                 _events.emit(

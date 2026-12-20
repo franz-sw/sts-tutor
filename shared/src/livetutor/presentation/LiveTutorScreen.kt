@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,12 +32,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -65,10 +71,15 @@ import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDur
 import de.franzsw.ststutor.core.presentation.navigation.LiveTutorRoute
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.MinorIssueFeedback
+import de.franzsw.ststutor.livetutor.domain.SessionSummary
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
 import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
 import kotlinx.coroutines.delay
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Instant
 import org.koin.compose.viewmodel.koinViewModel
 
 fun EntryProviderScope<NavKey>.livetutorEntries(
@@ -192,19 +203,32 @@ fun LiveTutorScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (state.visibleMinorIssues.isEmpty()) {
+            val isActiveSession = state.connectionState == TutorConnectionState.CONNECTING ||
+                state.connectionState == TutorConnectionState.CONNECTED
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                Text(
-                    text = "Minor grammar or vocabulary tips will appear here without interrupting your conversation.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 16.dp, start = 12.dp, end = 12.dp),
-                )
+                if (isActiveSession) {
+                    Text(
+                        text = "Minor grammar or vocabulary tips will appear here without interrupting your conversation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 16.dp, start = 12.dp, end = 12.dp),
+                    )
+                } else {
+                    PreviousSessionSelectorSection(
+                        selectedSummary = state.selectedPreviousSummary,
+                        onOpenSheet = { onAction(LiveTutorAction.OpenPreviousSessionSheet) },
+                        onClear = { onAction(LiveTutorAction.ClearPreviousSummary) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -234,6 +258,15 @@ fun LiveTutorScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 12.dp),
+        )
+    }
+
+    if (state.isPreviousSessionSheetVisible) {
+        PreviousSessionPickerSheet(
+            targetLanguage = state.targetLanguage,
+            summaries = state.savedSummaries,
+            onSelect = { summary -> onAction(LiveTutorAction.SelectPreviousSummary(summary)) },
+            onDismiss = { onAction(LiveTutorAction.DismissPreviousSessionSheet) },
         )
     }
 }
@@ -608,21 +641,69 @@ private fun VoiceStatusSection(
             }
 
             if (!isActiveSession) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Checkbox(
-                        checked = state.includeVocabularyInSession,
-                        onCheckedChange = { enabled ->
-                            onAction(LiveTutorAction.SetIncludeVocabularyInSession(enabled))
-                        },
-                    )
+                if (state.showSummarizeSession) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = { onAction(LiveTutorAction.SummarizeSession) },
+                        enabled = !state.isSummarizing,
+                    ) {
+                        if (state.isSummarizing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Summarizing...")
+                        } else {
+                            Text("Summarize Session")
+                        }
+                    }
+                }
+                state.summarizationError?.let { sumError ->
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Include vocabulary in this session",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = sumError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
                     )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = state.includeVocabularyInSession,
+                            onCheckedChange = { enabled ->
+                                onAction(LiveTutorAction.SetIncludeVocabularyInSession(enabled))
+                            },
+                        )
+                        Text(
+                            text = "Include vocabulary in this session",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = state.useAdditionalSystemPrompt,
+                            onCheckedChange = { enabled ->
+                                onAction(LiveTutorAction.SetUseAdditionalSystemPrompt(enabled))
+                            },
+                        )
+                        Text(
+                            text = "Use additional prompt",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
         }
@@ -730,4 +811,144 @@ private fun MinorIssueCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+@Composable
+private fun PreviousSessionSelectorSection(
+    selectedSummary: SessionSummary?,
+    onOpenSheet: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (selectedSummary == null) {
+            OutlinedButton(onClick = onOpenSheet) {
+                Text("Select previous session")
+            }
+        } else {
+            CustomElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = selectedSummary.topic,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = selectedSummary.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onOpenSheet) {
+                        Text("Change")
+                    }
+                    TextButton(onClick = onClear) {
+                        Text("Clear")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreviousSessionPickerSheet(
+    targetLanguage: String,
+    summaries: List<SessionSummary>,
+    onSelect: (SessionSummary) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = "Previous Sessions (${targetLanguage.ifBlank { "—" }.uppercase()})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (summaries.isEmpty()) {
+                Text(
+                    text = "No saved session summaries for ${targetLanguage.ifBlank { "this language" }.uppercase()} yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(
+                        items = summaries,
+                        key = { it.id },
+                    ) { summary ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(summary) }
+                                .padding(vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = summary.topic,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = formatSummaryTimestamp(summary.createdAtEpochMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = summary.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatSummaryTimestamp(epochMs: Long): String {
+    val dt = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZone.currentSystemDefault())
+    val month = dt.month.number.toString().padStart(2, '0')
+    val day = dt.day.toString().padStart(2, '0')
+    val hour = dt.hour.toString().padStart(2, '0')
+    val minute = dt.minute.toString().padStart(2, '0')
+    return "${dt.year}-$month-$day $hour:$minute"
 }

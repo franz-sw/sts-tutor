@@ -61,6 +61,14 @@ class SettingsRepositoryImplTest {
         override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
             state.update { it.copy(includeVocabularyInSession = enabled) }
         }
+
+        override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) {
+            state.update { it.copy(useAdditionalSystemPrompt = enabled) }
+        }
+
+        override suspend fun updateSummarizationModelName(modelName: String) {
+            state.update { it.copy(summarizationModelName = modelName) }
+        }
     }
 
     private class FakeSecureCredentialStore : SecureCredentialStore {
@@ -154,6 +162,29 @@ class SettingsRepositoryImplTest {
     }
 
     @Test
+    fun updatingUseAdditionalSystemPromptAndSummarizationModelPersistsAndIgnoresBlank() = runTest {
+        val repository = SettingsRepositoryImpl(FakeSettingsLocalDataSource(), FakeSecureCredentialStore())
+
+        assertTrue(repository.settingsState.first().settings.useAdditionalSystemPrompt)
+        assertEquals(
+            AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME,
+            repository.settingsState.first().settings.summarizationModelName,
+        )
+
+        repository.updateUseAdditionalSystemPrompt(false)
+        assertFalse(repository.settingsState.first().settings.useAdditionalSystemPrompt)
+
+        repository.updateSummarizationModelName("   ")
+        assertEquals(
+            AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME,
+            repository.settingsState.first().settings.summarizationModelName,
+        )
+
+        repository.updateSummarizationModelName("  grok-4.6  ")
+        assertEquals("grok-4.6", repository.settingsState.first().settings.summarizationModelName)
+    }
+
+    @Test
     fun blankUpdatesAreIgnoredAndValidUpdatesPersist() = runTest {
         val localDataSource = FakeSettingsLocalDataSource()
         val credentialStore = FakeSecureCredentialStore()
@@ -239,6 +270,8 @@ class SettingsRepositoryImplTest {
 
             override fun modelsForProvider(providerId: String): List<ProviderModelOption> = emptyList()
             override fun defaultModelNameForProvider(providerId: String): String? = null
+            override fun summarizationModelsForProvider(providerId: String): List<ProviderModelOption> = emptyList()
+            override fun defaultSummarizationModelNameForProvider(providerId: String): String? = null
             override fun defaultProviderId(): String = "grok_voice"
         }
         val localDataSource = FakeSettingsLocalDataSource()

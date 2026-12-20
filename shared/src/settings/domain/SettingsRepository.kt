@@ -16,6 +16,8 @@ interface SettingsRepository {
     suspend fun recordPromptHistory(text: String)
     suspend fun deletePromptHistoryEntry(id: String)
     suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
+    suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean)
+    suspend fun updateSummarizationModelName(modelName: String)
     suspend fun saveApiKey(providerId: String, apiKey: String)
     suspend fun clearApiKey(providerId: String)
 }

@@ -21,6 +21,8 @@ class RegistryProviderCatalogTest {
         override val displayName: String,
         override val supportedModels: List<ModelOption>,
         override val defaultModelName: String,
+        override val supportedSummarizationModels: List<ModelOption>,
+        override val defaultSummarizationModelName: String,
     ) : SpeechToSpeechProvider {
         override fun createSession(config: VoiceSessionConfig): RealtimeVoiceSession =
             object : RealtimeVoiceSession {
@@ -41,6 +43,11 @@ class RegistryProviderCatalogTest {
             ModelOption(id = "grok-voice-latest", displayName = "Grok Voice (Latest)"),
         ),
         defaultModelName = "grok-voice-3.0",
+        supportedSummarizationModels = listOf(
+            ModelOption(id = "grok-4.7", displayName = "Grok 4.7"),
+            ModelOption(id = "grok-4.6", displayName = "Grok 4.6"),
+        ),
+        defaultSummarizationModelName = "grok-4.7",
     )
 
     @Test
@@ -69,6 +76,12 @@ class RegistryProviderCatalogTest {
 
         assertEquals("grok-voice-3.0", defaultModel)
         assertTrue(models.any { it.id == defaultModel })
+
+        val summarizationModels = catalog.summarizationModelsForProvider("grok_voice")
+        val defaultSummarizationModel = catalog.defaultSummarizationModelNameForProvider("grok_voice")
+        assertEquals(listOf("grok-4.7", "grok-4.6"), summarizationModels.map { it.id })
+        assertEquals("grok-4.7", defaultSummarizationModel)
+        assertTrue(summarizationModels.any { it.id == defaultSummarizationModel })
     }
 
     @Test

@@ -1,0 +1,212 @@
+package de.franzsw.ststutor.livetutor.data
+
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
+import de.franzsw.ststutor.livetutor.domain.TranscriptTurn
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class OpenAiCompatibleSessionSummarizerTest {
+
+    private val sampleTranscript = listOf(
+        TranscriptTurn(TranscriptRole.USER, "Hola, quiero practicar pedir comida."),
+        TranscriptTurn(TranscriptRole.ASSISTANT, "¡Claro! ¿Qué te gustaría pedir hoy?"),
+    )
+
+    @Test
+    fun grokSuccessParsesTopicAndSummary() = runTest {
+        var capturedUrl = ""
+        var capturedAuth = ""
+        val client = HttpClient(
+            MockEngine { request ->
+                capturedUrl = request.url.toString()
+                capturedAuth = request.headers[HttpHeaders.Authorization].orEmpty()
+                respond(
+                    content = """
+                        {
+                          "choices": [
+                            {
+                              "message": {
+                                "role": "assistant",
+                                "content": "{\"topic\":\"Pedir comida en un restaurante\",\"summary\":\"Practicamos frases básicas para pedir comida en español.\"}"
+                              }
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = client)
+
+        val result = summarizer.summarize(
+            transcript = sampleTranscript,
+            targetLanguage = "Spanish",
+            providerId = GrokVoiceProvider.PROVIDER_ID,
+            modelName = "grok-4.7",
+            apiKey = "xai-key-123",
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(OpenAiCompatibleSessionSummarizer.GROK_CHAT_COMPLETIONS_URL, capturedUrl)
+        assertEquals("Bearer xai-key-123", capturedAuth)
+        assertEquals("Pedir comida en un restaurante", result.getOrThrow().topic)
+        assertEquals("Practicamos frases básicas para pedir comida en español.", result.getOrThrow().summary)
+    }
+
+    @Test
+    fun openAiFencedJsonIsParsedCorrectly() = runTest {
+        var capturedUrl = ""
+        val client = HttpClient(
+            MockEngine { request ->
+                capturedUrl = request.url.toString()
+                respond(
+                    content = """
+                        {
+                          "choices": [
+                            {
+                              "message": {
+                                "role": "assistant",
+                                "content": "```json\n{\"topic\":\"Éttermi rendelés\",\"summary\":\"Gyakoroltuk az éttermi rendelést magyarul.\"}\n```"
+                              }
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = client)
+
+        val result = summarizer.summarize(
+            transcript = sampleTranscript,
+            targetLanguage = "Hungarian",
+            providerId = OpenAiVoiceProvider.PROVIDER_ID,
+            modelName = "gpt-5.4-mini",
+            apiKey = "sk-openai-123",
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(OpenAiCompatibleSessionSummarizer.OPENAI_CHAT_COMPLETIONS_URL, capturedUrl)
+        assertEquals("Éttermi rendelés", result.getOrThrow().topic)
+        assertEquals("Gyakoroltuk az éttermi rendelést magyarul.", result.getOrThrow().summary)
+    }
+
+    @Test
+    fun auth401ReturnsFailure() = runTest {
+        val client = HttpClient(
+            MockEngine {
+                respond(
+                    content = """{"error":{"message":"Invalid API key"}}""",
+                    status = HttpStatusCode.Unauthorized,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = client)
+
+        val result = summarizer.summarize(
+            transcript = sampleTranscript,
+            targetLanguage = "Spanish",
+            providerId = GrokVoiceProvider.PROVIDER_ID,
+            modelName = "grok-4.7",
+            apiKey = "bad-key",
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("401") == true)
+    }
+
+    @Test
+    fun http500ReturnsFailure() = runTest {
+        val client = HttpClient(
+            MockEngine {
+                respond(
+                    content = "Internal Server Error",
+                    status = HttpStatusCode.InternalServerError,
+                )
+            },
+        )
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = client)
+
+        val result = summarizer.summarize(
+            transcript = sampleTranscript,
+            targetLanguage = "Spanish",
+            providerId = OpenAiVoiceProvider.PROVIDER_ID,
+            modelName = "gpt-5.4-mini",
+            apiKey = "sk-test",
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("500") == true)
+    }
+
+    @Test
+    fun malformedJsonReturnsFailure() = runTest {
+        val client = HttpClient(
+            MockEngine {
+                respond(
+                    content = """
+                        {
+                          "choices": [
+                            {
+                              "message": {
+                                "role": "assistant",
+                                "content": "This is not JSON at all"
+                              }
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = client)
+
+        val result = summarizer.summarize(
+            transcript = sampleTranscript,
+            targetLanguage = "Spanish",
+            providerId = GrokVoiceProvider.PROVIDER_ID,
+            modelName = "grok-4.7",
+            apiKey = "xai-key",
+        )
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun emptyTranscriptReturnsFailureWithoutNetworkCall() = runTest {
+        var called = false
+        val client = HttpClient(
+            MockEngine {
+                called = true
+                respond(content = "", status = HttpStatusCode.OK)
+            },
+        )
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = client)
+
+        val result = summarizer.summarize(
+            transcript = emptyList(),
+            targetLanguage = "Spanish",
+            providerId = GrokVoiceProvider.PROVIDER_ID,
+            modelName = "grok-4.7",
+            apiKey = "xai-key",
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(false, called)
+    }
+}

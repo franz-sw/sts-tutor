@@ -51,6 +51,21 @@ class SettingsViewModel(
                     settings.modelName in knownModelIds -> settings.modelName
                     else -> defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
                 }
+                val summarizationModels = if (providers.isEmpty()) {
+                    emptyList()
+                } else {
+                    providerCatalog.summarizationModelsForProvider(effectiveProviderId)
+                }
+                val knownSummarizationModelIds = summarizationModels.map { it.id }
+                val defaultSummarizationModel =
+                    providerCatalog.defaultSummarizationModelNameForProvider(effectiveProviderId)
+                val effectiveSummarizationModelName = when {
+                    summarizationModels.isEmpty() -> settings.summarizationModelName
+                    settings.summarizationModelName in knownSummarizationModelIds -> settings.summarizationModelName
+                    else -> defaultSummarizationModel
+                        ?: summarizationModels.firstOrNull()?.id
+                        ?: settings.summarizationModelName
+                }
                 val fellBack = providers.isNotEmpty() &&
                     (effectiveProviderId != settings.providerId || effectiveModelName != settings.modelName)
 
@@ -85,8 +100,10 @@ class SettingsViewModel(
                         cefrLevel = settings.cefrLevel,
                         providerId = effectiveProviderId,
                         modelName = effectiveModelName,
+                        summarizationModelName = effectiveSummarizationModelName,
                         availableProviders = providers,
                         availableModels = models,
+                        availableSummarizationModels = summarizationModels,
                         providerKeyStatus = domainState.providerKeyStatus,
                         hasApiKey = domainState.hasApiKey,
                         isReadyForSession = domainState.isReadyForSession,
@@ -288,16 +305,34 @@ class SettingsViewModel(
                 } else {
                     currentModel
                 }
+                val currentSummarizationModel = _uiState.value.summarizationModelName
+                val summarizationModels = providerCatalog.summarizationModelsForProvider(selectedId)
+                val defaultSummarizationModel = providerCatalog.defaultSummarizationModelNameForProvider(selectedId)
+                val needsSummarizationModelReset =
+                    summarizationModels.isNotEmpty() &&
+                        currentSummarizationModel !in summarizationModels.map { it.id }
+                val newSummarizationModel = if (needsSummarizationModelReset) {
+                    defaultSummarizationModel
+                        ?: summarizationModels.firstOrNull()?.id
+                        ?: currentSummarizationModel
+                } else {
+                    currentSummarizationModel
+                }
                 viewModelScope.launch {
                     settingsRepository.updateProviderId(selectedId)
                     if (needsModelReset && newModel.isNotBlank()) {
                         settingsRepository.updateModelName(newModel)
                     }
+                    if (needsSummarizationModelReset && newSummarizationModel.isNotBlank()) {
+                        settingsRepository.updateSummarizationModelName(newSummarizationModel)
+                    }
                     _uiState.update {
                         it.copy(
                             providerId = selectedId,
                             modelName = newModel,
+                            summarizationModelName = newSummarizationModel,
                             availableModels = models,
+                            availableSummarizationModels = summarizationModels,
                             showProviderPicker = false,
                             apiKeyDraft = if (switchedProvider) "" else it.apiKeyDraft,
                             isApiKeyVisible = if (switchedProvider) false else it.isApiKeyVisible,
@@ -352,6 +387,51 @@ class SettingsViewModel(
                             showModelPicker = false,
                             validationError = null,
                             statusMessage = "Model name saved.",
+                        )
+                    }
+                }
+            }
+
+            SettingsAction.OpenSummarizationModelPicker -> {
+                _uiState.update { it.copy(showSummarizationModelPicker = true) }
+            }
+
+            SettingsAction.DismissSummarizationModelPicker -> {
+                _uiState.update { it.copy(showSummarizationModelPicker = false) }
+            }
+
+            is SettingsAction.SelectSummarizationModel -> {
+                val selected = action.modelName.trim()
+                if (selected.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            showSummarizationModelPicker = false,
+                            validationError = "Summarization model name cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val currentProvider = _uiState.value.providerId
+                val supported = providerCatalog.summarizationModelsForProvider(currentProvider)
+                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
+                    _uiState.update {
+                        it.copy(
+                            showSummarizationModelPicker = false,
+                            validationError = "Selected summarization model is not supported by the current provider.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateSummarizationModelName(selected)
+                    _uiState.update {
+                        it.copy(
+                            summarizationModelName = selected,
+                            showSummarizationModelPicker = false,
+                            validationError = null,
+                            statusMessage = "Summarization model saved.",
                         )
                     }
                 }

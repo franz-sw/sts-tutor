@@ -17,5 +17,9 @@ interface ProviderCatalog {
 
     fun defaultModelNameForProvider(providerId: String): String?
 
+    fun summarizationModelsForProvider(providerId: String): List<ProviderModelOption>
+
+    fun defaultSummarizationModelNameForProvider(providerId: String): String?
+
     fun defaultProviderId(): String?
 }

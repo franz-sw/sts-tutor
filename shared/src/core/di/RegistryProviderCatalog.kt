@@ -25,6 +25,17 @@ class RegistryProviderCatalog(
     override fun defaultModelNameForProvider(providerId: String): String? =
         providerRegistry.getProvider(providerId)?.defaultModelName
 
+    override fun summarizationModelsForProvider(providerId: String): List<ProviderModelOption> =
+        providerRegistry.getProvider(providerId)
+            ?.supportedSummarizationModels
+            ?.map {
+                ProviderModelOption(id = it.id, displayName = it.displayName)
+            }
+            ?: emptyList()
+
+    override fun defaultSummarizationModelNameForProvider(providerId: String): String? =
+        providerRegistry.getProvider(providerId)?.defaultSummarizationModelName
+
     override fun defaultProviderId(): String? =
         providerRegistry.availableProviders().firstOrNull()?.id
 }

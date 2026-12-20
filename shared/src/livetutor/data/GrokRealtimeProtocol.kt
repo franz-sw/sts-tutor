@@ -3,6 +3,7 @@ package de.franzsw.ststutor.livetutor.data
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
+import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -132,6 +133,16 @@ internal data class GrokFunctionCallDonePayload(
 )
 
 @Serializable
+internal data class GrokTranscriptDonePayload(
+    val type: String = "",
+    val transcript: String = "",
+    @SerialName("item_id")
+    val itemId: String? = null,
+    @SerialName("response_id")
+    val responseId: String? = null,
+)
+
+@Serializable
 internal data class GrokErrorPayload(
     val type: String = "",
     val error: GrokErrorDetail? = null,
@@ -164,6 +175,11 @@ internal sealed interface GrokServerEvent {
         val callId: String,
         val name: String,
         val argumentsJson: String,
+    ) : GrokServerEvent
+
+    data class TranscriptCompleted(
+        val role: TranscriptRole,
+        val transcript: String,
     ) : GrokServerEvent
 
     data class Error(
@@ -207,6 +223,24 @@ internal fun parseGrokServerEvent(rawJson: String): GrokServerEvent {
                 callId = payload.callId,
                 name = payload.name,
                 argumentsJson = payload.arguments,
+            )
+        }
+
+        "conversation.item.input_audio_transcription.completed" -> {
+            val payload = grokJson.decodeFromString<GrokTranscriptDonePayload>(rawJson)
+            GrokServerEvent.TranscriptCompleted(
+                role = TranscriptRole.USER,
+                transcript = payload.transcript,
+            )
+        }
+
+        "response.output_audio_transcript.done",
+        "response.audio_transcript.done",
+        -> {
+            val payload = grokJson.decodeFromString<GrokTranscriptDonePayload>(rawJson)
+            GrokServerEvent.TranscriptCompleted(
+                role = TranscriptRole.ASSISTANT,
+                transcript = payload.transcript,
             )
         }
 

@@ -53,6 +53,8 @@ val appModule = module {
                     apiKey = apiKey,
                     additionalSystemPrompt = settings.additionalSystemPrompt,
                     includeVocabularyInSession = settings.includeVocabularyInSession,
+                    useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
+                    summarizationModelName = settings.summarizationModelName,
                 )
             }
 
@@ -74,12 +76,18 @@ val appModule = module {
                             apiKey = apiKey,
                             additionalSystemPrompt = settings.additionalSystemPrompt,
                             includeVocabularyInSession = settings.includeVocabularyInSession,
+                            useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
+                            summarizationModelName = settings.summarizationModelName,
                         )
                     }
                     .distinctUntilChanged()
 
             override suspend fun updateIncludeVocabularyInSession(enabled: Boolean) {
                 settingsRepository.updateIncludeVocabularyInSession(enabled)
+            }
+
+            override suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean) {
+                settingsRepository.updateUseAdditionalSystemPrompt(enabled)
             }
         }
     }

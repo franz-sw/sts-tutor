@@ -22,6 +22,8 @@ class OpenAiVoiceProvider internal constructor(
     override val displayName: String = DISPLAY_NAME
     override val supportedModels: List<ModelOption> = SUPPORTED_MODELS
     override val defaultModelName: String = DEFAULT_MODEL
+    override val supportedSummarizationModels: List<ModelOption> = SUPPORTED_SUMMARIZATION_MODELS
+    override val defaultSummarizationModelName: String = DEFAULT_SUMMARIZATION_MODEL
 
     override fun createSession(config: VoiceSessionConfig): RealtimeVoiceSession {
         val resolvedModel = config.modelName.ifBlank { DEFAULT_MODEL }
@@ -40,6 +42,14 @@ class OpenAiVoiceProvider internal constructor(
         val SUPPORTED_MODELS: List<ModelOption> = listOf(
             ModelOption(id = DEFAULT_MODEL, displayName = "GPT Realtime 2.1"),
             ModelOption(id = MINI_MODEL, displayName = "GPT Realtime 2.1 Mini"),
+        )
+        const val DEFAULT_SUMMARIZATION_MODEL = "gpt-5.4-mini"
+        val SUPPORTED_SUMMARIZATION_MODELS: List<ModelOption> = listOf(
+            ModelOption(id = "gpt-5.4-mini", displayName = "GPT-5.4 Mini"),
+            ModelOption(id = "gpt-5.4", displayName = "GPT-5.4"),
+            ModelOption(id = "gpt-6.3-astra", displayName = "GPT-6.3 Astra"),
+            ModelOption(id = "gpt-6.2-sol", displayName = "GPT-6.2 Sol"),
+            ModelOption(id = "gpt-6-luna", displayName = "GPT-6 Luna"),
         )
     }
 }

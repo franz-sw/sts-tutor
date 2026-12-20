@@ -54,11 +54,23 @@ class ProviderCatalogDiTest {
         assertEquals(listOf("grok-voice-3.0", "grok-voice-latest"), grokModels.map { it.id })
         assertEquals("grok-voice-3.0", catalog.defaultModelNameForProvider(GrokVoiceProvider.PROVIDER_ID))
         assertTrue(grokModels.any { it.id == catalog.defaultModelNameForProvider(GrokVoiceProvider.PROVIDER_ID) })
+        val grokSummaryModels = catalog.summarizationModelsForProvider(GrokVoiceProvider.PROVIDER_ID)
+        assertEquals(
+            listOf("grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3", "grok-4.20-non-reasoning", "grok-4.20-reasoning"),
+            grokSummaryModels.map { it.id },
+        )
+        assertEquals("grok-4.7", catalog.defaultSummarizationModelNameForProvider(GrokVoiceProvider.PROVIDER_ID))
 
         val openAiModels = catalog.modelsForProvider(OpenAiVoiceProvider.PROVIDER_ID)
         assertEquals(listOf("gpt-realtime-2.1", "gpt-realtime-2.1-mini"), openAiModels.map { it.id })
         assertEquals("gpt-realtime-2.1", catalog.defaultModelNameForProvider(OpenAiVoiceProvider.PROVIDER_ID))
         assertTrue(openAiModels.any { it.id == catalog.defaultModelNameForProvider(OpenAiVoiceProvider.PROVIDER_ID) })
+        val openAiSummaryModels = catalog.summarizationModelsForProvider(OpenAiVoiceProvider.PROVIDER_ID)
+        assertEquals(
+            listOf("gpt-5.4-mini", "gpt-5.4", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"),
+            openAiSummaryModels.map { it.id },
+        )
+        assertEquals("gpt-5.4-mini", catalog.defaultSummarizationModelNameForProvider(OpenAiVoiceProvider.PROVIDER_ID))
 
         assertEquals(catalog.availableProviders().first().id, catalog.defaultProviderId())
     }
