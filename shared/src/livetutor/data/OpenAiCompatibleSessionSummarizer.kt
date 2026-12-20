@@ -138,7 +138,8 @@ class OpenAiCompatibleSessionSummarizer(
         You summarize language tutoring sessions.
         Write both "topic" and "summary" strictly in $targetLanguage.
         "topic" should be a concise 3-7 word title of the conversation.
-        "summary" should be a concise 2-4 sentence summary of what was discussed and practiced so the tutor can continue naturally next time.
+        "summary" should include the topics, sentences and issues the user did and was practiced so the tutor can continue naturally next time.
+        Max 10 sentences.
         Respond with ONLY a valid JSON object of the form:
         {"topic":"...","summary":"..."}
         """.trimIndent()
