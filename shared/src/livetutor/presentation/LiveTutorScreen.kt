@@ -38,10 +38,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +76,7 @@ import de.franzsw.ststutor.livetutor.domain.SessionSummary
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
 import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
 import kotlinx.coroutines.delay
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -871,7 +872,10 @@ private fun PreviousSessionPickerSheet(
     onSelect: (SessionSummary) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -945,7 +949,7 @@ private fun PreviousSessionPickerSheet(
 }
 
 private fun formatSummaryTimestamp(epochMs: Long): String {
-    val dt = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZone.currentSystemDefault())
+    val dt = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     val month = dt.month.number.toString().padStart(2, '0')
     val day = dt.day.toString().padStart(2, '0')
     val hour = dt.hour.toString().padStart(2, '0')
