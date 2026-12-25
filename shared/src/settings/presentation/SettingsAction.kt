@@ -42,5 +42,48 @@ sealed interface SettingsAction {
     data object DismissClearApiKeyDialog : SettingsAction
     data object ConfirmClearApiKey : SettingsAction
 
+    data object OpenChatSttModelPicker : SettingsAction
+    data object DismissChatSttModelPicker : SettingsAction
+    data class SelectChatSttModel(val modelName: String) : SettingsAction
+
+    data object OpenChatTtsModelPicker : SettingsAction
+    data object DismissChatTtsModelPicker : SettingsAction
+    data class SelectChatTtsModel(val modelName: String) : SettingsAction
+
+    data class UpdateChatTtsVoiceIdDraft(val value: String) : SettingsAction
+    data object SaveChatTtsVoiceId : SettingsAction
+
+    data object OpenChatAgentProviderPicker : SettingsAction
+    data object DismissChatAgentProviderPicker : SettingsAction
+    data class SelectChatAgentProvider(val providerId: String) : SettingsAction
+
+    data object OpenChatAgentModelPicker : SettingsAction
+    data object DismissChatAgentModelPicker : SettingsAction
+    data class SelectChatAgentModel(val modelName: String) : SettingsAction
+
+    data class ToggleChatAutoPlayReplies(val enabled: Boolean) : SettingsAction
+
+    data class UpdateOpenRouterApiKeyDraft(val value: String) : SettingsAction
+    data object ToggleOpenRouterApiKeyVisibility : SettingsAction
+    data object SaveOpenRouterApiKey : SettingsAction
+    data object RequestClearOpenRouterApiKey : SettingsAction
+    data object DismissClearOpenRouterApiKeyDialog : SettingsAction
+    data object ConfirmClearOpenRouterApiKey : SettingsAction
+
+    data class UpdateChatAgentApiKeyDraft(val value: String) : SettingsAction
+    data object ToggleChatAgentApiKeyVisibility : SettingsAction
+    data object SaveChatAgentApiKey : SettingsAction
+    data object RequestClearChatAgentApiKey : SettingsAction
+    data object DismissClearChatAgentApiKeyDialog : SettingsAction
+    data object ConfirmClearChatAgentApiKey : SettingsAction
+
+    data class SelectPromptEditorTab(val tab: PromptEditorTab) : SettingsAction
+    data class UpdateChatAdditionalSystemPromptDraft(val value: String) : SettingsAction
+    data object SaveChatAdditionalSystemPrompt : SettingsAction
+    data object ResetChatAdditionalSystemPrompt : SettingsAction
+    data object ClearChatAdditionalSystemPrompt : SettingsAction
+    data class SelectChatPromptHistoryEntry(val id: String) : SettingsAction
+    data class DeleteChatPromptHistoryEntry(val id: String) : SettingsAction
+
     data object DismissFeedback : SettingsAction
 }

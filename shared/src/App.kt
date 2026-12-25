@@ -14,8 +14,10 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import de.franzsw.ststutor.chat.presentation.chatEntries
 import de.franzsw.ststutor.core.presentation.design_system.theme.AppTheme
 import de.franzsw.ststutor.core.presentation.navigation.AppRoute
+import de.franzsw.ststutor.core.presentation.navigation.ChatRoute
 import de.franzsw.ststutor.core.presentation.navigation.LiveTutorRoute
 import de.franzsw.ststutor.core.presentation.navigation.SettingsRoute
 import de.franzsw.ststutor.core.presentation.navigation.VocabularyRoute
@@ -34,8 +36,9 @@ private data class TopLevelDestination(
 )
 
 private val topLevelDestinations = listOf(
-    TopLevelDestination(route = LiveTutorRoute, label = "Live Tutor", badge = "T"),
-    TopLevelDestination(route = VocabularyRoute, label = "Vocabulary", badge = "V"),
+    TopLevelDestination(route = LiveTutorRoute, label = "Live", badge = "L"),
+    TopLevelDestination(route = ChatRoute, label = "Chat", badge = "C"),
+    TopLevelDestination(route = VocabularyRoute, label = "Data", badge = "D"),
     TopLevelDestination(route = SettingsRoute, label = "Settings", badge = "S"),
 )
 
@@ -80,6 +83,10 @@ fun App() {
                 onBack = { backStack.removeLastOrNull() },
                 entryProvider = entryProvider<NavKey> {
                     livetutorEntries(
+                        backStack = backStack,
+                        onNavigateToSettings = { selectTopLevelRoute(backStack, SettingsRoute) },
+                    )
+                    chatEntries(
                         backStack = backStack,
                         onNavigateToSettings = { selectTopLevelRoute(backStack, SettingsRoute) },
                     )

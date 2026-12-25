@@ -106,4 +106,27 @@ class RegistryProviderCatalogTest {
         assertTrue(catalog.availableProviders().isEmpty())
         assertNull(catalog.defaultProviderId())
     }
+
+    @Test
+    fun chatSttTtsAndAgentProvidersAndModelsAreExposed() {
+        val catalog = RegistryProviderCatalog(DefaultProviderRegistry(listOf(grokStub())))
+
+        assertEquals(listOf("openrouter"), catalog.availableChatSttProviders().map { it.id })
+        assertEquals(
+            listOf("elevenlabs/scribe-v3", "deepgram/nova-3"),
+            catalog.chatSttModelsForProvider("openrouter").map { it.id },
+        )
+        assertEquals("elevenlabs/scribe-v3", catalog.defaultChatSttModelNameForProvider("openrouter"))
+
+        assertEquals(listOf("openrouter"), catalog.availableChatTtsProviders().map { it.id })
+        assertEquals(
+            listOf("elevenlabs/eleven-flash-v2.5", "elevenlabs/eleven-v4-turbo"),
+            catalog.chatTtsModelsForProvider("openrouter").map { it.id },
+        )
+        assertEquals("elevenlabs/eleven-flash-v2.5", catalog.defaultChatTtsModelNameForProvider("openrouter"))
+
+        assertEquals(listOf("grok_voice"), catalog.availableChatAgentProviders().map { it.id })
+        assertEquals(listOf("grok-4.7", "grok-4.6"), catalog.chatAgentModelsForProvider("grok_voice").map { it.id })
+        assertEquals("grok-4.7", catalog.defaultChatAgentModelNameForProvider("grok_voice"))
+    }
 }

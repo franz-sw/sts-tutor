@@ -18,11 +18,13 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,9 +75,15 @@ fun SettingsSetupScreen(
     }
 
     ClearApiKeyDialog(state = state, onAction = onAction)
+    ClearOpenRouterApiKeyDialog(state = state, onAction = onAction)
+    ClearChatAgentApiKeyDialog(state = state, onAction = onAction)
     ProviderPickerDialog(state = state, onAction = onAction)
     ModelPickerDialog(state = state, onAction = onAction)
     SummarizationModelPickerDialog(state = state, onAction = onAction)
+    ChatSttModelPickerDialog(state = state, onAction = onAction)
+    ChatTtsModelPickerDialog(state = state, onAction = onAction)
+    ChatAgentProviderPickerDialog(state = state, onAction = onAction)
+    ChatAgentModelPickerDialog(state = state, onAction = onAction)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -85,6 +93,8 @@ internal fun SettingsSetupContent(
     onAction: (SettingsAction) -> Unit,
 ) {
     SessionReadinessBanner(state = state)
+
+    ChatReadinessBanner(state = state)
 
     SettingsFeedbackSection(state = state, onAction = onAction)
 
@@ -260,6 +270,229 @@ internal fun SettingsSetupContent(
                     text = "Clear API Key",
                     isLoading = state.isSaving,
                     onClick = { onAction(SettingsAction.RequestClearApiKey) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    ChatSetupSection(state = state, onAction = onAction)
+}
+
+@Composable
+private fun ChatSetupSection(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    CustomElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Chat Tutor",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Independent voice-message pipeline: OpenRouter STT & TTS + Chat Agent LLM.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val selectedSttModelLabel = state.availableChatSttModels
+                .firstOrNull { it.id == state.chatSttModelName }
+                ?.displayName
+                ?: state.chatSttModelName
+            PickerSelectorRow(
+                label = "Speech-to-Text (${state.chatSttProviderId})",
+                selectedValue = selectedSttModelLabel,
+                onClick = { onAction(SettingsAction.OpenChatSttModelPicker) },
+            )
+
+            val selectedTtsModelLabel = state.availableChatTtsModels
+                .firstOrNull { it.id == state.chatTtsModelName }
+                ?.displayName
+                ?: state.chatTtsModelName
+            PickerSelectorRow(
+                label = "Text-to-Speech (${state.chatTtsProviderId})",
+                selectedValue = selectedTtsModelLabel,
+                onClick = { onAction(SettingsAction.OpenChatTtsModelPicker) },
+            )
+
+            OutlinedTextField(
+                value = state.chatTtsVoiceIdDraft,
+                onValueChange = { onAction(SettingsAction.UpdateChatTtsVoiceIdDraft(it)) },
+                label = { Text("TTS Voice ID") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AppOutlinedActionButton(
+                text = "Save Voice ID",
+                onClick = { onAction(SettingsAction.SaveChatTtsVoiceId) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            HorizontalDivider()
+
+            val selectedAgentProviderLabel = state.availableChatAgentProviders
+                .firstOrNull { it.id == state.chatAgentProviderId }
+                ?.displayName
+                ?: state.chatAgentProviderId
+            PickerSelectorRow(
+                label = "Chat Agent Provider",
+                selectedValue = selectedAgentProviderLabel,
+                onClick = { onAction(SettingsAction.OpenChatAgentProviderPicker) },
+            )
+
+            val selectedAgentModelLabel = state.availableChatAgentModels
+                .firstOrNull { it.id == state.chatAgentModelName }
+                ?.displayName
+                ?: state.chatAgentModelName
+            PickerSelectorRow(
+                label = "Chat Agent Model",
+                selectedValue = selectedAgentModelLabel,
+                onClick = { onAction(SettingsAction.OpenChatAgentModelPicker) },
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Auto-play tutor replies",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "Automatically play incoming voice messages in Chat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.chatAutoPlayReplies,
+                    onCheckedChange = { onAction(SettingsAction.ToggleChatAutoPlayReplies(it)) },
+                )
+            }
+        }
+    }
+
+    ApiKeyCard(
+        title = "OpenRouter API Key (Chat STT & TTS)",
+        subtitle = "Stored encrypted with Android Keystore for provider 'openrouter'.",
+        hasKey = state.hasOpenRouterApiKey,
+        draft = state.openRouterApiKeyDraft,
+        isVisible = state.isOpenRouterApiKeyVisible,
+        isSaving = state.isSaving,
+        onUpdateDraft = { onAction(SettingsAction.UpdateOpenRouterApiKeyDraft(it)) },
+        onToggleVisibility = { onAction(SettingsAction.ToggleOpenRouterApiKeyVisibility) },
+        onSave = { onAction(SettingsAction.SaveOpenRouterApiKey) },
+        onRequestClear = { onAction(SettingsAction.RequestClearOpenRouterApiKey) },
+    )
+
+    ApiKeyCard(
+        title = "Chat Agent API Key (${state.chatAgentProviderId})",
+        subtitle = "Shared with '${state.chatAgentProviderId}' in secure storage.",
+        hasKey = state.hasChatAgentApiKey,
+        draft = state.chatAgentApiKeyDraft,
+        isVisible = state.isChatAgentApiKeyVisible,
+        isSaving = state.isSaving,
+        onUpdateDraft = { onAction(SettingsAction.UpdateChatAgentApiKeyDraft(it)) },
+        onToggleVisibility = { onAction(SettingsAction.ToggleChatAgentApiKeyVisibility) },
+        onSave = { onAction(SettingsAction.SaveChatAgentApiKey) },
+        onRequestClear = { onAction(SettingsAction.RequestClearChatAgentApiKey) },
+    )
+}
+
+@Composable
+private fun ApiKeyCard(
+    title: String,
+    subtitle: String,
+    hasKey: Boolean,
+    draft: String,
+    isVisible: Boolean,
+    isSaving: Boolean,
+    onUpdateDraft: (String) -> Unit,
+    onToggleVisibility: () -> Unit,
+    onSave: () -> Unit,
+    onRequestClear: () -> Unit,
+) {
+    CustomElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (hasKey) "Configured" else "Not configured",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (hasKey) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val keyFieldState = rememberTextFieldState(draft)
+            LaunchedEffect(keyFieldState) {
+                snapshotFlow { keyFieldState.text.toString() }
+                    .collectLatest { value ->
+                        onUpdateDraft(value)
+                    }
+            }
+            LaunchedEffect(draft) {
+                if (keyFieldState.text.toString() != draft) {
+                    keyFieldState.setTextAndPlaceCursorAtEnd(draft)
+                }
+            }
+            OutlinedSecureTextField(
+                state = keyFieldState,
+                label = { Text("Enter API Key") },
+                textObfuscationMode = if (isVisible) {
+                    TextObfuscationMode.Visible
+                } else {
+                    TextObfuscationMode.Hidden
+                },
+                trailingIcon = {
+                    TextButton(onClick = onToggleVisibility) {
+                        Text(if (isVisible) "Hide" else "Show")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AppActionButton(
+                text = "Save API Key",
+                isLoading = isSaving,
+                onClick = onSave,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (hasKey) {
+                AppOutlinedActionButton(
+                    text = "Clear API Key",
+                    isLoading = isSaving,
+                    onClick = onRequestClear,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -521,6 +754,238 @@ internal fun SummarizationModelPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { onAction(SettingsAction.DismissSummarizationModelPicker) }) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChatReadinessBanner(
+    state: SettingsUiState,
+    modifier: Modifier = Modifier,
+) {
+    if (state.isReadyForChat) {
+        HintCard(
+            hintTitle = "Ready for Chat",
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "Chat STT (${state.chatSttModelName}), Agent (${state.chatAgentModelName}), and TTS (${state.chatTtsModelName}) are configured.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    } else {
+        HintCard(
+            hintTitle = "Chat Setup Required",
+            accentColor = MaterialTheme.colorScheme.tertiary,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "Configure OpenRouter API key, Chat Agent API key, and TTS Voice ID to enable Chat tutoring.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ClearOpenRouterApiKeyDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (state.showClearOpenRouterApiKeyDialog) {
+        AlertDialog(
+            onDismissRequest = { onAction(SettingsAction.DismissClearOpenRouterApiKeyDialog) },
+            title = { Text("Clear OpenRouter API Key?") },
+            text = {
+                Text("This removes the stored OpenRouter API key from secure storage.")
+            },
+            confirmButton = {
+                TextButton(onClick = { onAction(SettingsAction.ConfirmClearOpenRouterApiKey) }) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction(SettingsAction.DismissClearOpenRouterApiKeyDialog) }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun ClearChatAgentApiKeyDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (state.showClearChatAgentApiKeyDialog) {
+        AlertDialog(
+            onDismissRequest = { onAction(SettingsAction.DismissClearChatAgentApiKeyDialog) },
+            title = { Text("Clear Chat Agent API Key?") },
+            text = {
+                Text("This removes the stored API key for '${state.chatAgentProviderId}' from secure storage.")
+            },
+            confirmButton = {
+                TextButton(onClick = { onAction(SettingsAction.ConfirmClearChatAgentApiKey) }) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction(SettingsAction.DismissClearChatAgentApiKeyDialog) }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun ChatSttModelPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showChatSttModelPicker) return
+    SimpleModelPickerDialog(
+        title = "Select Chat STT Model",
+        models = state.availableChatSttModels,
+        selectedId = state.chatSttModelName,
+        onSelect = { onAction(SettingsAction.SelectChatSttModel(it)) },
+        onDismiss = { onAction(SettingsAction.DismissChatSttModelPicker) },
+    )
+}
+
+@Composable
+internal fun ChatTtsModelPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showChatTtsModelPicker) return
+    SimpleModelPickerDialog(
+        title = "Select Chat TTS Model",
+        models = state.availableChatTtsModels,
+        selectedId = state.chatTtsModelName,
+        onSelect = { onAction(SettingsAction.SelectChatTtsModel(it)) },
+        onDismiss = { onAction(SettingsAction.DismissChatTtsModelPicker) },
+    )
+}
+
+@Composable
+internal fun ChatAgentProviderPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showChatAgentProviderPicker) return
+    AlertDialog(
+        onDismissRequest = { onAction(SettingsAction.DismissChatAgentProviderPicker) },
+        title = { Text("Select Chat Agent Provider") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.availableChatAgentProviders.forEach { option ->
+                    val selected = state.chatAgentProviderId == option.id
+                    val hasKey = state.providerKeyStatus[option.id] == true
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(SettingsAction.SelectChatAgentProvider(option.id)) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onAction(SettingsAction.SelectChatAgentProvider(option.id)) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                        Text(
+                            text = if (hasKey) "Key configured" else "No key",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (hasKey) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(SettingsAction.DismissChatAgentProviderPicker) }) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ChatAgentModelPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showChatAgentModelPicker) return
+    SimpleModelPickerDialog(
+        title = "Select Chat Agent Model",
+        models = state.availableChatAgentModels,
+        selectedId = state.chatAgentModelName,
+        onSelect = { onAction(SettingsAction.SelectChatAgentModel(it)) },
+        onDismiss = { onAction(SettingsAction.DismissChatAgentModelPicker) },
+    )
+}
+
+@Composable
+private fun SimpleModelPickerDialog(
+    title: String,
+    models: List<de.franzsw.ststutor.settings.domain.ProviderModelOption>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                models.forEach { option ->
+                    val selected = selectedId == option.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option.id) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelect(option.id) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            Text(
+                                text = option.id,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
                 Text("Close")
             }
         },

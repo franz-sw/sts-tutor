@@ -55,7 +55,7 @@ The system SHALL persist non-sensitive `AppSettings` fields, including `includeV
 - **THEN** the repository emits `includeVocabularyInSession` as `false` upon startup
 
 ### Requirement: Reactive SettingsState with computed session readiness
-The system SHALL expose a reactive `Flow<SettingsState>` containing the current `AppSettings`, credential presence status for the active `providerId` as well as a per-provider key-presence map for registered providers, and a computed `isReadyForSession` boolean that is `true` only when `targetLanguage`, `userLanguage`, `providerId`, and `modelName` are non-blank and a non-empty API key is stored for the active `providerId`.
+The system SHALL expose a reactive `Flow<SettingsState>` with `AppSettings`, per-provider key-presence status for all registered providers (including `openrouter`), `isReadyForSession` for Live Tutor, and an independent `isReadyForChat` for Chat (true when shared languages, Chat STT/TTS/voiceId/Agent settings, and required STT/TTS/Agent API keys are configured).
 
 #### Scenario: Session readiness is false without an API key
 - **WHEN** valid languages, CEFR level, provider, and model are configured but no API key is stored for `providerId`
@@ -73,8 +73,16 @@ The system SHALL expose a reactive `Flow<SettingsState>` containing the current 
 - **WHEN** provider A has a stored API key and provider B does not, and the user switches `providerId` from provider A to provider B
 - **THEN** `SettingsState.hasApiKey` and `SettingsState.isReadyForSession` update to `false` while provider A's key remains stored
 
+#### Scenario: Chat readiness is independent of Live Tutor setup
+- **WHEN** OpenRouter and Chat Agent (OpenAI or xAI) API keys and Chat STT/TTS/Agent models are configured while Live Tutor's selected provider has no API key
+- **THEN** `SettingsState.isReadyForChat` is `true` and `SettingsState.isReadyForSession` is `false`
+
+#### Scenario: Live Tutor readiness is independent of Chat setup
+- **WHEN** Live Tutor is fully configured with its provider API key while no OpenRouter API key is configured
+- **THEN** `SettingsState.isReadyForSession` is `true` and `SettingsState.isReadyForChat` is `false`
+
 ### Requirement: Compose Multiplatform Settings screen
-The system SHALL provide a Compose Multiplatform Settings area wired into the Settings navigation entry. Its root SHALL list Setup, Prompt, and Stats rows. Setup SHALL contain session configuration with tappable list-picker rows for provider and model (opening selection lists for providers with per-provider key status badges and for the selected provider's supported models), plus API key status/entry for the active provider, session-readiness status, and inline validation or confirmation feedback. Prompt SHALL contain the additional system prompt editor and history. Stats SHALL contain per-model usage. Selecting a row SHALL open its dedicated sub-screen.
+The Settings root SHALL list Setup, Prompt, and Stats rows. Setup SHALL include shared language/CEFR controls, Live Tutor provider/model/summarization/API-key controls, independent Chat controls (STT, TTS, voice ID, Agent, auto-play, and API keys), and separate Live/Chat readiness banners. Prompt SHALL provide separate Live and Chat additional prompt editors and histories. Stats SHALL show per-model usage.
 
 #### Scenario: Settings root shows section list
 - **WHEN** the user navigates to the Settings tab
@@ -82,11 +90,11 @@ The system SHALL provide a Compose Multiplatform Settings area wired into the Se
 
 #### Scenario: Settings screen renders current configuration and readiness status
 - **WHEN** the user opens Setup from the Settings root
-- **THEN** the screen displays the current `targetLanguage`, `userLanguage`, `cefrLevel`, tappable `providerId` and `modelName` rows reflecting the current selection, masked API key status (`"Configured"` or `"Not configured"`) for the active provider, and whether the app is ready for a live session
+- **THEN** the screen displays shared `targetLanguage`, `userLanguage`, and `cefrLevel`, Live Tutor provider/model/key controls, Chat STT/TTS/voice/Agent/auto-play/key controls, and separate readiness status for Live Tutor and Chat
 
 #### Scenario: Prompt sub-screen renders editor and history
 - **WHEN** the user selects Prompt
-- **THEN** a dedicated screen displays the additional system prompt field with Save, Reset to default, and Clear actions, plus the prompt history
+- **THEN** a dedicated screen provides separate additional system prompt editors (each with Save, Reset to default, and Clear actions) and histories for Live Tutor and Chat
 
 #### Scenario: Stats sub-screen renders usage
 - **WHEN** the user selects Stats
@@ -177,3 +185,32 @@ Switching the active provider SHALL clear any unsaved API key draft and reset AP
 #### Scenario: Toggling additional system prompt preference persists
 - **WHEN** `useAdditionalSystemPrompt` is set to `false` and the application restarts
 - **THEN** `AppSettings` emits `useAdditionalSystemPrompt` as `false`
+
+### Requirement: Chat STT, TTS, voice ID, Agent, and auto-play settings persistence
+`AppSettings` SHALL persist Chat preferences across restarts: STT provider/model, TTS provider/model and editable voice ID, Agent provider/model, `chatAutoPlayReplies`, `chatIncludeVocabulary`, and `chatSaveSessionPermanently`.
+
+#### Scenario: Chat defaults are initialized safely
+- **WHEN** the application starts with no previously saved Chat settings
+- **THEN** `AppSettings` emits `openrouter` with `elevenlabs/scribe-v3` (also supporting `deepgram/nova-3`) for STT, `openrouter` with `elevenlabs/eleven-flash-v2.5` (also supporting `elevenlabs/eleven-v4-turbo`) and voice ID `polm59PrdXp5lKpce2EG` for TTS, `grok_voice` with its default chat model for Agent, `chatAutoPlayReplies` as `true`, `chatIncludeVocabulary` as `true`, and `chatSaveSessionPermanently` as `false`
+
+#### Scenario: Switching Chat Agent provider resets unsupported model
+- **WHEN** the user switches `chatAgentProviderId` from xAI to OpenAI
+- **THEN** `chatAgentModelName` resets to OpenAI's default chat model and persists across restarts
+
+#### Scenario: Editing TTS voice ID persists across restarts
+- **WHEN** the user enters a non-blank custom voice ID in Chat Setup and saves it, then restarts the app
+- **THEN** `chatTtsVoiceId` emits the saved custom voice ID
+
+### Requirement: OpenRouter API key storage in secure credentials
+The system SHALL allow saving, checking status of, and clearing an API key for the `openrouter` provider in the encrypted `SecureCredentialStore`, independent of Live Tutor's xAI and OpenAI API keys.
+
+#### Scenario: Saving OpenRouter API key updates Chat readiness without changing Live keys
+- **WHEN** the user saves an OpenRouter API key in Chat Setup
+- **THEN** `SecureCredentialStore` stores the key under `openrouter`, `providerKeyStatus["openrouter"]` becomes `true`, and existing xAI/OpenAI keys remain untouched
+
+### Requirement: Separate Chat additional system prompt and history
+Settings SHALL persist `chatAdditionalSystemPrompt` and a dedicated Chat prompt history independently of the Live Tutor `additionalSystemPrompt` and its history, supporting Save, Reset to default, Clear, tap-to-apply history, and delete-history actions.
+
+#### Scenario: Updating Chat additional prompt does not alter Live Tutor prompt
+- **WHEN** the user saves a custom Chat additional system prompt
+- **THEN** `chatAdditionalSystemPrompt` and Chat prompt history are updated while Live Tutor's `additionalSystemPrompt` and Live prompt history remain unchanged

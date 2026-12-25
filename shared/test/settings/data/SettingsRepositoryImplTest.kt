@@ -23,8 +23,10 @@ class SettingsRepositoryImplTest {
     private class FakeSettingsLocalDataSource : SettingsLocalDataSource {
         private val state = MutableStateFlow(AppSettings())
         private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
+        private val chatHistory = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
         override val settings: Flow<AppSettings> = state
         override val promptHistory: Flow<List<PromptHistoryEntry>> = history
+        override val chatPromptHistory: Flow<List<PromptHistoryEntry>> = chatHistory
 
         override suspend fun updateTargetLanguage(language: String) {
             state.update { it.copy(targetLanguage = language) }
@@ -68,6 +70,58 @@ class SettingsRepositoryImplTest {
 
         override suspend fun updateSummarizationModelName(modelName: String) {
             state.update { it.copy(summarizationModelName = modelName) }
+        }
+
+        override suspend fun updateChatSttProviderId(providerId: String) {
+            state.update { it.copy(chatSttProviderId = providerId) }
+        }
+
+        override suspend fun updateChatSttModelName(modelName: String) {
+            state.update { it.copy(chatSttModelName = modelName) }
+        }
+
+        override suspend fun updateChatTtsProviderId(providerId: String) {
+            state.update { it.copy(chatTtsProviderId = providerId) }
+        }
+
+        override suspend fun updateChatTtsModelName(modelName: String) {
+            state.update { it.copy(chatTtsModelName = modelName) }
+        }
+
+        override suspend fun updateChatTtsVoiceId(voiceId: String) {
+            state.update { it.copy(chatTtsVoiceId = voiceId) }
+        }
+
+        override suspend fun updateChatAgentProviderId(providerId: String) {
+            state.update { it.copy(chatAgentProviderId = providerId) }
+        }
+
+        override suspend fun updateChatAgentModelName(modelName: String) {
+            state.update { it.copy(chatAgentModelName = modelName) }
+        }
+
+        override suspend fun updateChatAutoPlayReplies(enabled: Boolean) {
+            state.update { it.copy(chatAutoPlayReplies = enabled) }
+        }
+
+        override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
+            state.update { it.copy(chatIncludeVocabulary = enabled) }
+        }
+
+        override suspend fun updateChatSaveSessionPermanently(enabled: Boolean) {
+            state.update { it.copy(chatSaveSessionPermanently = enabled) }
+        }
+
+        override suspend fun updateChatAdditionalSystemPrompt(prompt: String) {
+            state.update { it.copy(chatAdditionalSystemPrompt = prompt) }
+        }
+
+        override suspend fun resetChatAdditionalSystemPrompt() {
+            updateChatAdditionalSystemPrompt(AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT)
+        }
+
+        override suspend fun saveChatPromptHistory(entries: List<PromptHistoryEntry>) {
+            chatHistory.value = entries
         }
     }
 
@@ -284,7 +338,7 @@ class SettingsRepositoryImplTest {
 
         val initial = repository.settingsState.first()
         assertEquals(
-            mapOf("grok_voice" to false, "openai_realtime" to false),
+            mapOf("grok_voice" to false, "openai_realtime" to false, "openrouter" to false),
             initial.providerKeyStatus,
         )
         assertFalse(initial.hasApiKey)
@@ -292,7 +346,7 @@ class SettingsRepositoryImplTest {
         repository.saveApiKey("openai_realtime", "sk-openai")
         val afterOpenAiSave = repository.settingsState.first()
         assertEquals(
-            mapOf("grok_voice" to false, "openai_realtime" to true),
+            mapOf("grok_voice" to false, "openai_realtime" to true, "openrouter" to false),
             afterOpenAiSave.providerKeyStatus,
         )
         // Active provider is still grok_voice
@@ -306,10 +360,49 @@ class SettingsRepositoryImplTest {
         repository.clearApiKey("openai_realtime")
         val afterClear = repository.settingsState.first()
         assertEquals(
-            mapOf("grok_voice" to false, "openai_realtime" to false),
+            mapOf("grok_voice" to false, "openai_realtime" to false, "openrouter" to false),
             afterClear.providerKeyStatus,
         )
         assertFalse(afterClear.hasApiKey)
         assertFalse(afterClear.isReadyForSession)
+    }
+
+    @Test
+    fun chatSettingsAndOpenRouterKeyPersistIndependentlyOfLiveSettings() = runTest {
+        var now = 1000L
+        val repository = SettingsRepositoryImpl(
+            localDataSource = FakeSettingsLocalDataSource(),
+            credentialStore = FakeSecureCredentialStore(),
+            nowEpochMs = { now },
+        )
+
+        repository.updateChatSttModelName("deepgram/nova-3")
+        repository.updateChatTtsModelName("elevenlabs/eleven-v4-turbo")
+        repository.updateChatTtsVoiceId("custom-voice-99")
+        repository.updateChatAgentProviderId("openai_realtime")
+        repository.updateChatAgentModelName("gpt-5.4-mini")
+        repository.updateChatAutoPlayReplies(false)
+        repository.updateChatIncludeVocabulary(false)
+        repository.updateChatSaveSessionPermanently(true)
+        repository.updateChatAdditionalSystemPrompt("Be concise.")
+        repository.recordChatPromptHistory("Be concise.")
+
+        repository.saveApiKey("openrouter", "or-key-123")
+        repository.saveApiKey("openai_realtime", "oa-key-456")
+
+        val state = repository.settingsState.first()
+        assertTrue(state.isReadyForChat)
+        assertFalse(state.isReadyForSession)
+        assertEquals("deepgram/nova-3", state.settings.chatSttModelName)
+        assertEquals("elevenlabs/eleven-v4-turbo", state.settings.chatTtsModelName)
+        assertEquals("custom-voice-99", state.settings.chatTtsVoiceId)
+        assertEquals("openai_realtime", state.settings.chatAgentProviderId)
+        assertEquals("gpt-5.4-mini", state.settings.chatAgentModelName)
+        assertFalse(state.settings.chatAutoPlayReplies)
+        assertFalse(state.settings.chatIncludeVocabulary)
+        assertTrue(state.settings.chatSaveSessionPermanently)
+        assertEquals("Be concise.", state.settings.chatAdditionalSystemPrompt)
+        assertEquals(listOf("Be concise."), repository.chatPromptHistory.first().map { it.text })
+        assertTrue(repository.promptHistory.first().isEmpty())
     }
 }

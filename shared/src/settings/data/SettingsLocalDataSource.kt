@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 interface SettingsLocalDataSource {
     val settings: Flow<AppSettings>
     val promptHistory: Flow<List<PromptHistoryEntry>>
+    val chatPromptHistory: Flow<List<PromptHistoryEntry>>
 
     suspend fun updateTargetLanguage(language: String)
     suspend fun updateUserLanguage(language: String)
@@ -20,4 +21,18 @@ interface SettingsLocalDataSource {
     suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
     suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean)
     suspend fun updateSummarizationModelName(modelName: String)
+
+    suspend fun updateChatSttProviderId(providerId: String)
+    suspend fun updateChatSttModelName(modelName: String)
+    suspend fun updateChatTtsProviderId(providerId: String)
+    suspend fun updateChatTtsModelName(modelName: String)
+    suspend fun updateChatTtsVoiceId(voiceId: String)
+    suspend fun updateChatAgentProviderId(providerId: String)
+    suspend fun updateChatAgentModelName(modelName: String)
+    suspend fun updateChatAutoPlayReplies(enabled: Boolean)
+    suspend fun updateChatIncludeVocabulary(enabled: Boolean)
+    suspend fun updateChatSaveSessionPermanently(enabled: Boolean)
+    suspend fun updateChatAdditionalSystemPrompt(prompt: String)
+    suspend fun resetChatAdditionalSystemPrompt()
+    suspend fun saveChatPromptHistory(entries: List<PromptHistoryEntry>)
 }

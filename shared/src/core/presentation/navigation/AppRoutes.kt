@@ -16,6 +16,9 @@ sealed interface AppRoute : NavKey
 data object LiveTutorRoute : AppRoute
 
 @Serializable
+data object ChatRoute : AppRoute
+
+@Serializable
 data object VocabularyRoute : AppRoute
 
 @Serializable

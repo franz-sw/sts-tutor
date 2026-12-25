@@ -20,6 +20,10 @@ class AppRoutesTest {
     fun tabSwitchingInstallsSelectedRoute() {
         val backStack = NavBackStack<NavKey>(LiveTutorRoute)
 
+        val switchedToChat = selectTopLevelRoute(backStack, ChatRoute)
+        assertTrue(switchedToChat)
+        assertEquals(listOf<NavKey>(ChatRoute), backStack.toList())
+
         val switchedToVocabulary = selectTopLevelRoute(backStack, VocabularyRoute)
         assertTrue(switchedToVocabulary)
         assertEquals(listOf<NavKey>(VocabularyRoute), backStack.toList())
@@ -52,6 +56,7 @@ class AppRoutesTest {
         assertTrue(isSettingsDestination(SettingsPromptRoute))
         assertTrue(isSettingsDestination(SettingsStatsRoute))
         assertFalse(isSettingsDestination(LiveTutorRoute))
+        assertFalse(isSettingsDestination(ChatRoute))
         assertFalse(isSettingsDestination(VocabularyRoute))
         assertFalse(isSettingsDestination(null))
     }

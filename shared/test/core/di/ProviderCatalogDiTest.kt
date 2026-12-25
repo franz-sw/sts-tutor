@@ -73,5 +73,21 @@ class ProviderCatalogDiTest {
         assertEquals("gpt-5.4-mini", catalog.defaultSummarizationModelNameForProvider(OpenAiVoiceProvider.PROVIDER_ID))
 
         assertEquals(catalog.availableProviders().first().id, catalog.defaultProviderId())
+
+        assertEquals(listOf("openrouter"), catalog.availableChatSttProviders().map { it.id })
+        assertEquals(
+            listOf("elevenlabs/scribe-v3", "deepgram/nova-3"),
+            catalog.chatSttModelsForProvider("openrouter").map { it.id },
+        )
+        assertEquals(
+            listOf("elevenlabs/eleven-flash-v2.5", "elevenlabs/eleven-v4-turbo"),
+            catalog.chatTtsModelsForProvider("openrouter").map { it.id },
+        )
+        assertEquals(
+            setOf(GrokVoiceProvider.PROVIDER_ID, OpenAiVoiceProvider.PROVIDER_ID),
+            catalog.availableChatAgentProviders().map { it.id }.toSet(),
+        )
+        assertEquals(grokSummaryModels, catalog.chatAgentModelsForProvider(GrokVoiceProvider.PROVIDER_ID))
+        assertEquals(openAiSummaryModels, catalog.chatAgentModelsForProvider(OpenAiVoiceProvider.PROVIDER_ID))
     }
 }

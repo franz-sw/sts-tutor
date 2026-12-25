@@ -1,0 +1,235 @@
+package de.franzsw.ststutor.chat.presentation
+
+import de.franzsw.ststutor.chat.domain.ChatAgentProvider
+import de.franzsw.ststutor.chat.domain.ChatAgentResponse
+import de.franzsw.ststutor.chat.domain.ChatAudioPlayer
+import de.franzsw.ststutor.chat.domain.ChatAudioRecorder
+import de.franzsw.ststutor.chat.domain.ChatAudioStorage
+import de.franzsw.ststutor.chat.domain.ChatHistoryMessage
+import de.franzsw.ststutor.chat.domain.ChatMessage
+import de.franzsw.ststutor.chat.domain.ChatPlaybackState
+import de.franzsw.ststutor.chat.domain.ChatPromptBuilder
+import de.franzsw.ststutor.chat.domain.ChatSession
+import de.franzsw.ststutor.chat.domain.ChatSessionRepository
+import de.franzsw.ststutor.chat.domain.ChatSessionVocabulary
+import de.franzsw.ststutor.chat.domain.ChatSettings
+import de.franzsw.ststutor.chat.domain.ChatSettingsPort
+import de.franzsw.ststutor.chat.domain.ChatTurnOrchestrator
+import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
+import de.franzsw.ststutor.chat.domain.RecordedAudioClip
+import de.franzsw.ststutor.chat.domain.SpeechToTextProvider
+import de.franzsw.ststutor.chat.domain.TextToSpeechProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    private class FakeSettingsPort(
+        initial: ChatSettings = ChatSettings(
+            targetLanguage = "hu",
+            userLanguage = "de",
+            cefrLevelCode = "B1",
+            sttProviderId = "openrouter",
+            sttModelName = "elevenlabs/scribe-v3",
+            sttApiKey = "or-key",
+            ttsProviderId = "openrouter",
+            ttsModelName = "elevenlabs/eleven-flash-v2.5",
+            ttsVoiceId = "polm59PrdXp5lKpce2EG",
+            ttsApiKey = "or-key",
+            agentProviderId = "grok_voice",
+            agentModelName = "grok-4.7",
+            agentApiKey = "xai-key",
+            autoPlayReplies = true,
+            includeVocabulary = true,
+            saveSessionPermanently = false,
+            additionalSystemPrompt = "",
+            isReadyForChat = true,
+        ),
+    ) : ChatSettingsPort {
+        val state = MutableStateFlow(initial)
+        override suspend fun getCurrentSettings(): ChatSettings = state.value
+        override fun observeSettings(): Flow<ChatSettings> = state
+        override suspend fun updateIncludeVocabulary(enabled: Boolean) {
+            state.update { it.copy(includeVocabulary = enabled) }
+        }
+        override suspend fun updateSaveSessionPermanently(enabled: Boolean) {
+            state.update { it.copy(saveSessionPermanently = enabled) }
+        }
+    }
+
+    private class FakeSessionRepository : ChatSessionRepository {
+        val sessions = MutableStateFlow<List<ChatSession>>(emptyList())
+        val messages = mutableListOf<ChatMessage>()
+        override fun observeSessions(): Flow<List<ChatSession>> = sessions
+        override fun observeMessages(sessionId: String): Flow<List<ChatMessage>> =
+            MutableStateFlow(messages.filter { it.sessionId == sessionId })
+        override suspend fun getSession(sessionId: String): ChatSession? = sessions.value.firstOrNull { it.id == sessionId }
+        override suspend fun getMessages(sessionId: String): List<ChatMessage> = messages.filter { it.sessionId == sessionId }
+        override suspend fun createSession(session: ChatSession) { sessions.update { listOf(session) + it } }
+        override suspend fun updateSessionTitleAndTimestamp(sessionId: String, title: String, updatedAtEpochMs: Long) {
+            sessions.update { list -> list.map { if (it.id == sessionId) it.copy(title = title, updatedAtEpochMs = updatedAtEpochMs) else it } }
+        }
+        override suspend fun updateSessionTimestamp(sessionId: String, updatedAtEpochMs: Long) = Unit
+        override suspend fun insertMessage(message: ChatMessage) { messages += message }
+        override suspend fun deleteSession(sessionId: String) {
+            sessions.update { list -> list.filterNot { it.id == sessionId } }
+            messages.removeAll { it.sessionId == sessionId }
+        }
+    }
+
+    private class FakeAudioRecorder : ChatAudioRecorder {
+        var lastOutputPath: String = ""
+        override suspend fun startRecording(outputPath: String): Result<Unit> {
+            lastOutputPath = outputPath
+            return Result.success(Unit)
+        }
+        override suspend fun stopRecording(): Result<RecordedAudioClip> =
+            Result.success(RecordedAudioClip(lastOutputPath, 1400L, byteArrayOf(1, 2, 3)))
+        override suspend fun cancelRecording() = Unit
+    }
+
+    private class FakeAudioPlayer : ChatAudioPlayer {
+        override val playbackState = MutableStateFlow(ChatPlaybackState())
+        val playedMessageIds = mutableListOf<String>()
+        var stoppedCount = 0
+        override suspend fun togglePlayPause(messageId: String, filePath: String) {
+            playedMessageIds += messageId
+        }
+        override suspend fun play(messageId: String, filePath: String) {
+            playedMessageIds += messageId
+            playbackState.value = ChatPlaybackState(messageId, isPlaying = true)
+        }
+        override suspend fun stop() {
+            stoppedCount++
+            playbackState.value = ChatPlaybackState()
+        }
+    }
+
+    private class FakeAudioStorage : ChatAudioStorage {
+        val deletedPermanentIds = mutableListOf<String>()
+        val deletedEphemeralIds = mutableListOf<String>()
+        var cleanedUpEphemeral = false
+        override fun createUserAudioPath(sessionId: String, messageId: String, permanent: Boolean) = "/audio/$sessionId/$messageId.m4a"
+        override fun saveAgentAudio(sessionId: String, messageId: String, mp3Bytes: ByteArray, permanent: Boolean) = "/audio/$sessionId/$messageId.mp3"
+        override fun deleteSessionAudio(sessionId: String, permanent: Boolean) {
+            if (permanent) deletedPermanentIds += sessionId else deletedEphemeralIds += sessionId
+        }
+        override fun deleteFile(path: String) = Unit
+        override fun cleanupEphemeralAudio() { cleanedUpEphemeral = true }
+    }
+
+    private fun createViewModel(
+        settingsPort: FakeSettingsPort = FakeSettingsPort(),
+        repo: FakeSessionRepository = FakeSessionRepository(),
+        player: FakeAudioPlayer = FakeAudioPlayer(),
+        storage: FakeAudioStorage = FakeAudioStorage(),
+    ): ChatViewModel {
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = object : SpeechToTextProvider {
+                override suspend fun transcribe(audioBytes: ByteArray, format: String, language: String, model: String, apiKey: String) =
+                    Result.success("Szia!")
+            },
+            agentProvider = object : ChatAgentProvider {
+                override suspend fun generateTurn(providerId: String, systemPrompt: String, history: List<ChatHistoryMessage>, userMessage: String, model: String, apiKey: String) =
+                    Result.success(ChatAgentResponse(reply = "Szia! Hogy vagy?", corrections = emptyList()))
+            },
+            ttsProvider = object : TextToSpeechProvider {
+                override suspend fun synthesize(text: String, voiceId: String, language: String, model: String, apiKey: String) =
+                    Result.success(byteArrayOf(9, 8, 7))
+            },
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = object : ChatVocabularyPort {
+                override suspend fun getSessionVocabulary(targetLanguage: String) = ChatSessionVocabulary()
+                override suspend fun addUnknownWord(term: String, targetLanguage: String, userLanguage: String, explanation: String) = Unit
+                override suspend fun recordPracticeByTerm(term: String, targetLanguage: String, contextNote: String?) = Unit
+            },
+            sessionRepository = repo,
+            audioStorage = storage,
+        )
+        return ChatViewModel(settingsPort, repo, orchestrator, FakeAudioRecorder(), player, storage) { 1000L }
+    }
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun lobbyTogglesAndNewSessionTransitionsToActiveChatAndAutoPlaysReply() = runTest {
+        val settingsPort = FakeSettingsPort()
+        val player = FakeAudioPlayer()
+        val storage = FakeAudioStorage()
+        val viewModel = createViewModel(settingsPort = settingsPort, player = player, storage = storage)
+
+        assertTrue(storage.cleanedUpEphemeral)
+        assertNull(viewModel.uiState.value.activeSession)
+
+        viewModel.onAction(ChatAction.ToggleIncludeVocabulary(false))
+        viewModel.onAction(ChatAction.ToggleSaveSessionPermanently(false))
+        assertFalse(viewModel.uiState.value.includeVocabulary)
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        val activeSession = viewModel.uiState.value.activeSession
+        assertNotNull(activeSession)
+
+        viewModel.onAction(ChatAction.OpenKeyboardInput)
+        assertTrue(viewModel.uiState.value.isKeyboardInputVisible)
+        viewModel.onAction(ChatAction.UpdateTextDraft("Szia!"))
+        viewModel.onAction(ChatAction.SendTextMessage)
+
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertEquals(1, player.playedMessageIds.size)
+
+        val agentId = viewModel.uiState.value.messages.last().id
+        viewModel.onAction(ChatAction.ToggleTranscriptExpanded(agentId))
+        assertTrue(agentId in viewModel.uiState.value.expandedTranscriptIds)
+
+        viewModel.onAction(ChatAction.ExitActiveSession)
+        assertNull(viewModel.uiState.value.activeSession)
+        assertEquals(listOf(activeSession.id), storage.deletedEphemeralIds)
+    }
+
+    @Test
+    fun permanentSessionPersistsAndCanBeDeletedFromLobby() = runTest {
+        val settingsPort = FakeSettingsPort(
+            FakeSettingsPort().state.value.copy(saveSessionPermanently = true),
+        )
+        val repo = FakeSessionRepository()
+        val storage = FakeAudioStorage()
+        val viewModel = createViewModel(settingsPort = settingsPort, repo = repo, storage = storage)
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        val sessionId = viewModel.uiState.value.activeSession!!.id
+        viewModel.onAction(ChatAction.ExitActiveSession)
+
+        assertEquals(1, viewModel.uiState.value.savedSessions.size)
+
+        viewModel.onAction(ChatAction.RequestDeleteSession(sessionId))
+        viewModel.onAction(ChatAction.ConfirmDeleteSession)
+        assertTrue(viewModel.uiState.value.savedSessions.isEmpty())
+        assertEquals(listOf(sessionId), storage.deletedPermanentIds)
+    }
+}

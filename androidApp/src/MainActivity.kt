@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import de.franzsw.ststutor.chat.di.androidChatModule
 import de.franzsw.ststutor.core.di.androidCoreModule
 import de.franzsw.ststutor.core.di.appModule
 import de.franzsw.ststutor.livetutor.di.androidLiveTutorModule
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
                     androidCoreModule,
                     androidSettingsModule,
                     androidLiveTutorModule,
+                    androidChatModule,
                     androidVocabularyModule,
                 )
             }

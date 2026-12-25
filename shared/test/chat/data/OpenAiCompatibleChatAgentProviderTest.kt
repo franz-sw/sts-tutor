@@ -1,0 +1,95 @@
+package de.franzsw.ststutor.chat.data
+
+import de.franzsw.ststutor.chat.domain.ChatHistoryMessage
+import de.franzsw.ststutor.chat.domain.ChatMessageRole
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class OpenAiCompatibleChatAgentProviderTest {
+
+    @Test
+    fun parsesFencedJsonAndRoutesToXaiEndpoint() = runTest {
+        var capturedUrl = ""
+        var capturedBody = ""
+
+        val engine = MockEngine { request ->
+            capturedUrl = request.url.toString()
+            capturedBody = request.body.toByteArray().decodeToString()
+            val content = """
+                ```json
+                {
+                  "reply": "Nagyon jó! Mit csinálsz ma?",
+                  "corrections": ["Use 'megyek' instead of 'menni' here."],
+                  "savedVocabulary": [{"term": "megy", "explanation": "to go"}],
+                  "practicedVocabulary": [{"term": "asztal", "contextNote": "used naturally"}]
+                }
+                ```
+            """.trimIndent()
+            val responseJson = """
+                {"choices":[{"message":{"role":"assistant","content":${Json.encodeToString(kotlinx.serialization.serializer<String>(), content)}}}]}
+            """.trimIndent()
+            respond(
+                content = responseJson,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        val provider = OpenAiCompatibleChatAgentProvider(HttpClient(engine))
+        val result = provider.generateTurn(
+            providerId = "grok_voice",
+            systemPrompt = "System instructions",
+            history = listOf(ChatHistoryMessage(ChatMessageRole.USER, "Szia")),
+            userMessage = "Én menni boltba",
+            model = "grok-4.7",
+            apiKey = "xai-key",
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("https://api.x.ai/v1/chat/completions", capturedUrl)
+        val parsed = result.getOrThrow()
+        assertEquals("Nagyon jó! Mit csinálsz ma?", parsed.reply)
+        assertEquals(listOf("Use 'megyek' instead of 'menni' here."), parsed.corrections)
+        assertEquals(1, parsed.savedVocabulary.size)
+        assertEquals("megy", parsed.savedVocabulary.first().term)
+        assertEquals(1, parsed.practicedVocabulary.size)
+
+        val sentJson = Json.parseToJsonElement(capturedBody).jsonObject
+        assertEquals(3, sentJson["messages"]?.jsonArray?.size)
+        assertEquals("grok-4.7", sentJson["model"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun malformedJsonReturnsFailure() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """{"choices":[{"message":{"role":"assistant","content":"Not JSON at all"}}]}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val provider = OpenAiCompatibleChatAgentProvider(HttpClient(engine))
+        val result = provider.generateTurn(
+            providerId = "openai_realtime",
+            systemPrompt = "System",
+            history = emptyList(),
+            userMessage = "Hello",
+            model = "gpt-5.4-mini",
+            apiKey = "sk-key",
+        )
+        assertTrue(result.isFailure)
+    }
+}

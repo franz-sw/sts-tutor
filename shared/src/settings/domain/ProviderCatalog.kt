@@ -22,4 +22,24 @@ interface ProviderCatalog {
     fun defaultSummarizationModelNameForProvider(providerId: String): String?
 
     fun defaultProviderId(): String?
+
+    fun availableChatSttProviders(): List<ProviderOption> = emptyList()
+
+    fun chatSttModelsForProvider(providerId: String): List<ProviderModelOption> = emptyList()
+
+    fun defaultChatSttModelNameForProvider(providerId: String): String? = null
+
+    fun availableChatTtsProviders(): List<ProviderOption> = emptyList()
+
+    fun chatTtsModelsForProvider(providerId: String): List<ProviderModelOption> = emptyList()
+
+    fun defaultChatTtsModelNameForProvider(providerId: String): String? = null
+
+    fun availableChatAgentProviders(): List<ProviderOption> = availableProviders()
+
+    fun chatAgentModelsForProvider(providerId: String): List<ProviderModelOption> =
+        summarizationModelsForProvider(providerId)
+
+    fun defaultChatAgentModelNameForProvider(providerId: String): String? =
+        defaultSummarizationModelNameForProvider(providerId)
 }

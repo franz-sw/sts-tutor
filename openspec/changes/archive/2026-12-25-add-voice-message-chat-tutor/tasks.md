@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. Settings & Independent Readiness
+
+- [x] 1.1 Extend `AppSettings`, `SettingsState`, `SettingsRepository`, and `SettingsLocalDataSource` (including `AndroidSettingsLocalDataSource`) with Chat preferences (`chatSttProviderId`, `chatSttModelName`, `chatTtsProviderId`, `chatTtsModelName`, `chatTtsVoiceId` defaulting to `polm59PrdXp5lKpce2EG`, `chatAgentProviderId`, `chatAgentModelName`, `chatAutoPlayReplies` defaulting to `true`, `chatIncludeVocabulary`, `chatSaveSessionPermanently`, `chatAdditionalSystemPrompt`, and Chat prompt history), track `"openrouter"` in `SecureCredentialStore` key-status observation, and compute `SettingsState.isReadyForChat` independently of `isReadyForSession`; verify with unit tests in `shared/test/settings/` covering defaults, persistence, provider switching, and independent Live vs. Chat readiness.
+- [x] 1.2 Extend `ProviderCatalog` / `RegistryProviderCatalog` (or add `ChatProviderCatalog`) to expose OpenRouter STT models (`elevenlabs/scribe-v3`, `deepgram/nova-3`), OpenRouter TTS models (`elevenlabs/eleven-flash-v2.5`, `elevenlabs/eleven-v4-turbo`), and existing xAI/OpenAI chat agent models; verify with unit tests.
+- [x] 1.3 Update `SettingsViewModel`, `SettingsUiState`, `SettingsAction`, `SettingsSetupScreen`, and `SettingsPromptScreen` to support independent Live Tutor and Chat setup cards (STT/TTS/Voice ID/Agent/Auto-play/OpenRouter & Agent API keys + separate readiness banners) and separate Live vs. Chat additional system prompt editors and histories; verify ViewModel state transitions with unit tests and confirm compilation via `.\kotlin.bat check`.
+
+## 2. Chat Domain & Pipeline (STT -> Agent -> TTS)
+
+- [x] 2.1 Create `shared/src/chat/domain/` contracts and models: `ChatSession`, `ChatMessage`, `ChatMessageRole`, `ChatInputType`, `ChatSettingsPort`, `ChatVocabularyPort`, `SpeechToTextProvider`, `ChatAgentProvider`, `TextToSpeechProvider`, `ChatAudioRecorder`, `ChatAudioPlayer`, `ChatAudioStorage`, and `ChatSessionRepository`; verify compilation via `.\kotlin.bat build`.
+- [x] 2.2 Implement `ChatPromptBuilder` with a dedicated Chat base system prompt (separate from `TutorPromptBuilder`), CEFR-calibrated correction-language instructions (`userLanguage` for `A1`–`A2`, `targetLanguage` for `B1`–`C2`), optional `chatAdditionalSystemPrompt`, optional vocabulary reinforcement section, and strict structured JSON output schema (`reply`, `corrections`, `savedVocabulary`, `practicedVocabulary`); verify all CEFR levels, prompt assembly, and vocabulary inclusion/omission with unit tests.
+- [x] 2.3 Implement `OpenRouterSttProvider` (`POST https://openrouter.ai/api/v1/audio/transcriptions` with base64 audio and `language`), `OpenRouterTtsProvider` (`POST https://openrouter.ai/api/v1/audio/speech` with `voice`, `response_format: "mp3"`, and `provider.options.elevenlabs.language_code`), and `OpenAiCompatibleChatAgentProvider` (xAI/OpenAI `/v1/chat/completions` with resilient JSON parsing); verify request payloads, headers, error handling, and JSON parsing with Ktor `MockEngine` unit tests.
+- [x] 2.4 Implement `ChatTurnOrchestrator` coordinating voice turns (STT -> Agent -> TTS) and text turns (Agent -> TTS), auto-titling permanent sessions from the first user message snippet, persisting messages/audio, and updating `ChatVocabularyPort` when vocabulary is enabled; verify voice/text turn flows, vocabulary updates, and failure recovery with unit tests using fakes.
+
+## 3. Chat Persistence & Android Audio
+
+- [x] 3.1 Implement Room 3 persistence in `shared/src/chat/data/` (`ChatSessionEntity`, `ChatMessageEntity`, `ChatDao`, `ChatDatabase`, `ChatSessionRepositoryImpl`) and Android database builder in `shared/src@android/chat/data/AndroidChatDatabase.kt`; verify repository mapping, ordering, auto-titling, and cascade deletion behavior with unit tests.
+- [x] 3.2 Implement `AndroidChatAudioStorage`, `AndroidChatAudioRecorder` (`MediaRecorder` M4A/AAC with duration measurement and cancel cleanup), `AndroidChatAudioPlayer` (`MediaPlayer` with single-active-clip playback state Flow), and `ChatAudioPermissionRequester` (with `src@ios/` stub); verify audio storage lifecycle cleanup and compilation via `.\kotlin.bat check`.
+
+## 4. Navigation, DI Wiring & Chat Presentation UI
+
+- [x] 4.1 Add `ChatRoute` to `shared/src/core/presentation/navigation/AppRoutes.kt`, update `shared/src/App.kt` bottom navigation bar to four tabs (`Live`, `Chat`, `Data`, `Settings`), and wire `chatEntries` with `onNavigateToSettings`; verify navigation route selection logic with unit tests.
+- [x] 4.2 Create `chatModule` (`shared/src/chat/di/ChatModule.kt`) and `androidChatModule` (`shared/src@android/chat/di/AndroidChatModule.kt`), bridge `ChatSettingsPort` and `ChatVocabularyPort` in `shared/src/core/di/AppModule.kt`, and register `androidChatModule` in `androidApp/src/MainActivity.kt`; verify compilation via `.\kotlin.bat build`.
+- [x] 4.3 Implement `ChatViewModel`, `ChatUiState`, and `ChatAction` managing lobby state (Include vocabulary and Save session permanently toggles, saved sessions list, delete session, New Session, open saved session), active chat state (message list, pipeline progress stages, playback state, expanded transcript IDs, auto-play trigger, exit session with ephemeral cleanup); verify all ViewModel flows with unit tests.
+- [x] 4.4 Implement `ChatScreen` and bubble components in `shared/src/chat/presentation/`: pre-session lobby (top toggles, scrollable previous sessions list, bottom New Session button) hiding once a session is active, asymmetric agent/user bubbles, audio bubbles (play/pause icon, animated sound bars on the right, duration and timestamp underneath), agent divider with bullet-point corrections or green check `"No corrections"`, animated long-press transcript expansion, and bottom Talk (both tap-to-record/stop and press-and-hold) + Keyboard input controls; verify compilation via `.\kotlin.bat check`.
+
+## 5. Verification
+
+- [x] 5.1 Run full unit test suite and project verification via `.\kotlin.bat test` and `.\kotlin.bat check` and confirm all unit tests pass with zero compilation or KMP boundary errors.

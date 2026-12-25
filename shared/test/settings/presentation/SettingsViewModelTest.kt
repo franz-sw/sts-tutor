@@ -41,9 +41,17 @@ class SettingsViewModelTest {
         private val appSettings = MutableStateFlow(initial)
         private val keys = MutableStateFlow<Map<String, String>>(emptyMap())
         private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
+        private val chatHistory = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
 
         override val settingsState: Flow<SettingsState> = combine(appSettings, keys) { settings, keyMap ->
-            val allProviderIds = (keyMap.keys + settings.providerId + setOf("grok_voice", "other_voice"))
+            val allProviderIds = (
+                keyMap.keys +
+                    settings.providerId +
+                    settings.chatSttProviderId +
+                    settings.chatTtsProviderId +
+                    settings.chatAgentProviderId +
+                    setOf("grok_voice", "other_voice", "openrouter")
+                )
                 .filter { it.isNotBlank() }
                 .distinct()
             val statusMap = allProviderIds.associateWith { id -> !keyMap[id].isNullOrBlank() }
@@ -54,6 +62,7 @@ class SettingsViewModelTest {
             )
         }
         override val promptHistory: Flow<List<PromptHistoryEntry>> = history
+        override val chatPromptHistory: Flow<List<PromptHistoryEntry>> = chatHistory
 
         override suspend fun updateTargetLanguage(language: String) {
             appSettings.update { it.copy(targetLanguage = language) }
@@ -118,6 +127,69 @@ class SettingsViewModelTest {
             keys.update { it - providerId }
         }
 
+        override suspend fun updateChatSttProviderId(providerId: String) {
+            appSettings.update { it.copy(chatSttProviderId = providerId) }
+        }
+
+        override suspend fun updateChatSttModelName(modelName: String) {
+            appSettings.update { it.copy(chatSttModelName = modelName) }
+        }
+
+        override suspend fun updateChatTtsProviderId(providerId: String) {
+            appSettings.update { it.copy(chatTtsProviderId = providerId) }
+        }
+
+        override suspend fun updateChatTtsModelName(modelName: String) {
+            appSettings.update { it.copy(chatTtsModelName = modelName) }
+        }
+
+        override suspend fun updateChatTtsVoiceId(voiceId: String) {
+            appSettings.update { it.copy(chatTtsVoiceId = voiceId) }
+        }
+
+        override suspend fun updateChatAgentProviderId(providerId: String) {
+            appSettings.update { it.copy(chatAgentProviderId = providerId) }
+        }
+
+        override suspend fun updateChatAgentModelName(modelName: String) {
+            appSettings.update { it.copy(chatAgentModelName = modelName) }
+        }
+
+        override suspend fun updateChatAutoPlayReplies(enabled: Boolean) {
+            appSettings.update { it.copy(chatAutoPlayReplies = enabled) }
+        }
+
+        override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
+            appSettings.update { it.copy(chatIncludeVocabulary = enabled) }
+        }
+
+        override suspend fun updateChatSaveSessionPermanently(enabled: Boolean) {
+            appSettings.update { it.copy(chatSaveSessionPermanently = enabled) }
+        }
+
+        override suspend fun updateChatAdditionalSystemPrompt(prompt: String) {
+            appSettings.update { it.copy(chatAdditionalSystemPrompt = prompt.ifBlank { "" }) }
+        }
+
+        override suspend fun resetChatAdditionalSystemPrompt() {
+            updateChatAdditionalSystemPrompt(AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT)
+        }
+
+        override suspend fun recordChatPromptHistory(text: String) {
+            if (text.isBlank() || text == AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT) return
+            val existing = chatHistory.value.firstOrNull { it.text == text }
+            val entry = PromptHistoryEntry(
+                id = existing?.id ?: "fake-chat-${chatHistory.value.size + 1}",
+                text = text,
+                savedAtEpochMs = (chatHistory.value.maxOfOrNull { it.savedAtEpochMs } ?: 0L) + 1L,
+            )
+            chatHistory.update { listOf(entry) + it.filterNot { item -> item.text == text } }
+        }
+
+        override suspend fun deleteChatPromptHistoryEntry(id: String) {
+            chatHistory.update { it.filterNot { item -> item.id == id } }
+        }
+
         fun storedKey(providerId: String): String? = keys.value[providerId]
 
         fun currentSettings(): AppSettings = appSettings.value
@@ -176,6 +248,40 @@ class SettingsViewModelTest {
             defaultSummarizationByProvider[providerId]
 
         override fun defaultProviderId(): String? = providers.firstOrNull()?.id
+
+        override fun availableChatSttProviders(): List<ProviderOption> = listOf(
+            ProviderOption(id = "openrouter", displayName = "OpenRouter"),
+        )
+
+        override fun chatSttModelsForProvider(providerId: String): List<ProviderModelOption> =
+            if (providerId == "openrouter") {
+                listOf(
+                    ProviderModelOption(id = "elevenlabs/scribe-v3", displayName = "ElevenLabs Scribe v3"),
+                    ProviderModelOption(id = "deepgram/nova-3", displayName = "Deepgram Nova-3"),
+                )
+            } else {
+                emptyList()
+            }
+
+        override fun defaultChatSttModelNameForProvider(providerId: String): String? =
+            chatSttModelsForProvider(providerId).firstOrNull()?.id
+
+        override fun availableChatTtsProviders(): List<ProviderOption> = listOf(
+            ProviderOption(id = "openrouter", displayName = "OpenRouter"),
+        )
+
+        override fun chatTtsModelsForProvider(providerId: String): List<ProviderModelOption> =
+            if (providerId == "openrouter") {
+                listOf(
+                    ProviderModelOption(id = "elevenlabs/eleven-flash-v2.5", displayName = "ElevenLabs Flash v2.5"),
+                    ProviderModelOption(id = "elevenlabs/eleven-v4-turbo", displayName = "ElevenLabs v4 Turbo"),
+                )
+            } else {
+                emptyList()
+            }
+
+        override fun defaultChatTtsModelNameForProvider(providerId: String): String? =
+            chatTtsModelsForProvider(providerId).firstOrNull()?.id
     }
 
     @BeforeTest
@@ -603,5 +709,78 @@ class SettingsViewModelTest {
         assertFalse(afterSwitch.hasApiKey)
         assertEquals(true, afterSwitch.providerKeyStatus["grok_voice"])
         assertEquals(false, afterSwitch.providerKeyStatus["other_voice"])
+    }
+
+    @Test
+    fun chatSetupActionsAndReadinessAreIndependentOfLiveTutor() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        assertFalse(viewModel.uiState.value.isReadyForChat)
+        assertFalse(viewModel.uiState.value.isReadyForSession)
+
+        viewModel.onAction(SettingsAction.OpenChatSttModelPicker)
+        assertTrue(viewModel.uiState.value.showChatSttModelPicker)
+        viewModel.onAction(SettingsAction.SelectChatSttModel("deepgram/nova-3"))
+        assertFalse(viewModel.uiState.value.showChatSttModelPicker)
+        assertEquals("deepgram/nova-3", viewModel.uiState.value.chatSttModelName)
+
+        viewModel.onAction(SettingsAction.SelectChatTtsModel("elevenlabs/eleven-v4-turbo"))
+        assertEquals("elevenlabs/eleven-v4-turbo", viewModel.uiState.value.chatTtsModelName)
+
+        viewModel.onAction(SettingsAction.UpdateChatTtsVoiceIdDraft("  custom-voice-1  "))
+        viewModel.onAction(SettingsAction.SaveChatTtsVoiceId)
+        assertEquals("custom-voice-1", viewModel.uiState.value.chatTtsVoiceId)
+
+        viewModel.onAction(SettingsAction.ToggleChatAutoPlayReplies(false))
+        assertFalse(viewModel.uiState.value.chatAutoPlayReplies)
+
+        // Switch Chat Agent provider -> resets agent model to new provider's default
+        viewModel.onAction(SettingsAction.SelectChatAgentProvider("other_voice"))
+        assertEquals("other_voice", viewModel.uiState.value.chatAgentProviderId)
+        assertEquals("other-summary-1", viewModel.uiState.value.chatAgentModelName)
+
+        // Configure OpenRouter + Chat Agent API keys -> Chat ready while Live Tutor (grok_voice) is not ready
+        viewModel.onAction(SettingsAction.UpdateOpenRouterApiKeyDraft("or-secret"))
+        viewModel.onAction(SettingsAction.SaveOpenRouterApiKey)
+        assertTrue(viewModel.uiState.value.hasOpenRouterApiKey)
+        assertFalse(viewModel.uiState.value.isReadyForChat)
+
+        viewModel.onAction(SettingsAction.UpdateChatAgentApiKeyDraft("other-secret"))
+        viewModel.onAction(SettingsAction.SaveChatAgentApiKey)
+        assertTrue(viewModel.uiState.value.hasChatAgentApiKey)
+        assertTrue(viewModel.uiState.value.isReadyForChat)
+        assertFalse(viewModel.uiState.value.isReadyForSession)
+    }
+
+    @Test
+    fun chatAdditionalPromptAndHistoryAreIndependentOfLivePrompt() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.SelectPromptEditorTab(PromptEditorTab.CHAT))
+        assertEquals(PromptEditorTab.CHAT, viewModel.uiState.value.selectedPromptTab)
+
+        viewModel.onAction(SettingsAction.UpdateChatAdditionalSystemPromptDraft("Correct gently."))
+        viewModel.onAction(SettingsAction.SaveChatAdditionalSystemPrompt)
+
+        assertEquals("Correct gently.", viewModel.uiState.value.chatAdditionalSystemPrompt)
+        assertEquals(
+            AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
+            viewModel.uiState.value.additionalSystemPrompt,
+        )
+        assertEquals(listOf("Correct gently."), viewModel.uiState.value.chatPromptHistory.map { it.text })
+        assertTrue(viewModel.uiState.value.promptHistory.isEmpty())
+
+        val entryId = viewModel.uiState.value.chatPromptHistory.single().id
+        viewModel.onAction(SettingsAction.ClearChatAdditionalSystemPrompt)
+        assertEquals("", viewModel.uiState.value.chatAdditionalSystemPrompt)
+
+        viewModel.onAction(SettingsAction.SelectChatPromptHistoryEntry(entryId))
+        assertEquals("Correct gently.", viewModel.uiState.value.chatAdditionalSystemPrompt)
+
+        viewModel.onAction(SettingsAction.DeleteChatPromptHistoryEntry(entryId))
+        assertTrue(viewModel.uiState.value.chatPromptHistory.isEmpty())
+        assertEquals("Correct gently.", viewModel.uiState.value.chatAdditionalSystemPrompt)
     }
 }

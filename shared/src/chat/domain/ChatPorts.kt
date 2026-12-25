@@ -1,0 +1,57 @@
+package de.franzsw.ststutor.chat.domain
+
+import kotlinx.coroutines.flow.Flow
+
+data class ChatSettings(
+    val targetLanguage: String,
+    val userLanguage: String,
+    val cefrLevelCode: String,
+    val sttProviderId: String,
+    val sttModelName: String,
+    val sttApiKey: String?,
+    val ttsProviderId: String,
+    val ttsModelName: String,
+    val ttsVoiceId: String,
+    val ttsApiKey: String?,
+    val agentProviderId: String,
+    val agentModelName: String,
+    val agentApiKey: String?,
+    val autoPlayReplies: Boolean,
+    val includeVocabulary: Boolean,
+    val saveSessionPermanently: Boolean,
+    val additionalSystemPrompt: String,
+    val isReadyForChat: Boolean,
+)
+
+interface ChatSettingsPort {
+    suspend fun getCurrentSettings(): ChatSettings
+    fun observeSettings(): Flow<ChatSettings>
+    suspend fun updateIncludeVocabulary(enabled: Boolean)
+    suspend fun updateSaveSessionPermanently(enabled: Boolean)
+}
+
+data class ChatVocabularyEntry(
+    val term: String,
+    val explanation: String,
+    val practiceCount: Int,
+)
+
+data class ChatSessionVocabulary(
+    val activeTargeting: List<ChatVocabularyEntry> = emptyList(),
+    val maintenanceDue: List<ChatVocabularyEntry> = emptyList(),
+)
+
+interface ChatVocabularyPort {
+    suspend fun getSessionVocabulary(targetLanguage: String): ChatSessionVocabulary
+    suspend fun addUnknownWord(
+        term: String,
+        targetLanguage: String,
+        userLanguage: String,
+        explanation: String,
+    )
+    suspend fun recordPracticeByTerm(
+        term: String,
+        targetLanguage: String,
+        contextNote: String?,
+    )
+}

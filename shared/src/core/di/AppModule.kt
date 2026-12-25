@@ -1,5 +1,11 @@
 package de.franzsw.ststutor.core.di
 
+import de.franzsw.ststutor.chat.di.chatModule
+import de.franzsw.ststutor.chat.domain.ChatSessionVocabulary
+import de.franzsw.ststutor.chat.domain.ChatSettings
+import de.franzsw.ststutor.chat.domain.ChatSettingsPort
+import de.franzsw.ststutor.chat.domain.ChatVocabularyEntry
+import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.livetutor.di.livetutorModule
 import de.franzsw.ststutor.livetutor.domain.TutorPracticeOutcome
@@ -25,7 +31,7 @@ import kotlinx.coroutines.flow.map
 import org.koin.dsl.module
 
 val appModule = module {
-    includes(settingsModule, livetutorModule, vocabularyModule)
+    includes(settingsModule, livetutorModule, chatModule, vocabularyModule)
     single<ProviderCatalog> {
         RegistryProviderCatalog(providerRegistry = get())
     }
@@ -153,7 +159,122 @@ val appModule = module {
             }
         }
     }
+    single<ChatSettingsPort> {
+        val settingsRepository: SettingsRepository = get()
+        val credentialStore: SecureCredentialStore = get()
+        object : ChatSettingsPort {
+            override suspend fun getCurrentSettings(): ChatSettings {
+                val state = settingsRepository.settingsState.first()
+                return buildChatSettings(state, credentialStore)
+            }
+
+            override fun observeSettings(): Flow<ChatSettings> =
+                settingsRepository.settingsState
+                    .map { state -> buildChatSettings(state, credentialStore) }
+                    .distinctUntilChanged()
+
+            override suspend fun updateIncludeVocabulary(enabled: Boolean) {
+                settingsRepository.updateChatIncludeVocabulary(enabled)
+            }
+
+            override suspend fun updateSaveSessionPermanently(enabled: Boolean) {
+                settingsRepository.updateChatSaveSessionPermanently(enabled)
+            }
+        }
+    }
+    single<ChatVocabularyPort> {
+        val vocabularyRepository: VocabularyRepository = get()
+        object : ChatVocabularyPort {
+            override suspend fun getSessionVocabulary(targetLanguage: String): ChatSessionVocabulary {
+                val sessionVocab = vocabularyRepository.getWordsForSession(targetLanguage = targetLanguage)
+                return ChatSessionVocabulary(
+                    activeTargeting = sessionVocab.activeTargeting.map { it.toChatEntry() },
+                    maintenanceDue = sessionVocab.maintenanceDue.map { it.toChatEntry() },
+                )
+            }
+
+            override suspend fun addUnknownWord(
+                term: String,
+                targetLanguage: String,
+                userLanguage: String,
+                explanation: String,
+            ) {
+                vocabularyRepository.addUnknownWord(
+                    term = term,
+                    targetLanguage = targetLanguage,
+                    userLanguage = userLanguage,
+                    explanation = explanation,
+                )
+            }
+
+            override suspend fun recordPracticeByTerm(
+                term: String,
+                targetLanguage: String,
+                contextNote: String?,
+            ) {
+                val normalized = term.trim().lowercase()
+                val existing = vocabularyRepository.observeVocabulary(targetLanguage)
+                    .first()
+                    .firstOrNull { it.normalizedTerm == normalized }
+                    ?: return
+                vocabularyRepository.recordPractice(
+                    vocabularyItemId = existing.id,
+                    contextNote = contextNote,
+                )
+            }
+        }
+    }
 }
+
+private suspend fun buildChatSettings(
+    state: de.franzsw.ststutor.settings.domain.SettingsState,
+    credentialStore: SecureCredentialStore,
+): ChatSettings {
+    val settings = state.settings
+    val sttKey = if (state.providerKeyStatus[settings.chatSttProviderId] == true) {
+        credentialStore.getApiKey(settings.chatSttProviderId)
+    } else {
+        null
+    }
+    val ttsKey = if (settings.chatTtsProviderId == settings.chatSttProviderId) {
+        sttKey
+    } else if (state.providerKeyStatus[settings.chatTtsProviderId] == true) {
+        credentialStore.getApiKey(settings.chatTtsProviderId)
+    } else {
+        null
+    }
+    val agentKey = if (state.providerKeyStatus[settings.chatAgentProviderId] == true) {
+        credentialStore.getApiKey(settings.chatAgentProviderId)
+    } else {
+        null
+    }
+    return ChatSettings(
+        targetLanguage = settings.targetLanguage,
+        userLanguage = settings.userLanguage,
+        cefrLevelCode = settings.cefrLevel.code,
+        sttProviderId = settings.chatSttProviderId,
+        sttModelName = settings.chatSttModelName,
+        sttApiKey = sttKey,
+        ttsProviderId = settings.chatTtsProviderId,
+        ttsModelName = settings.chatTtsModelName,
+        ttsVoiceId = settings.chatTtsVoiceId,
+        ttsApiKey = ttsKey,
+        agentProviderId = settings.chatAgentProviderId,
+        agentModelName = settings.chatAgentModelName,
+        agentApiKey = agentKey,
+        autoPlayReplies = settings.chatAutoPlayReplies,
+        includeVocabulary = settings.chatIncludeVocabulary,
+        saveSessionPermanently = settings.chatSaveSessionPermanently,
+        additionalSystemPrompt = settings.chatAdditionalSystemPrompt,
+        isReadyForChat = state.isReadyForChat,
+    )
+}
+
+private fun VocabularyItem.toChatEntry(): ChatVocabularyEntry = ChatVocabularyEntry(
+    term = term,
+    explanation = explanation,
+    practiceCount = practiceCount,
+)
 
 private fun VocabularyItem.toTutorEntry(): TutorVocabularyEntry = TutorVocabularyEntry(
     id = id,

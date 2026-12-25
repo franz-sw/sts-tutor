@@ -38,4 +38,50 @@ class RegistryProviderCatalog(
 
     override fun defaultProviderId(): String? =
         providerRegistry.availableProviders().firstOrNull()?.id
+
+    override fun availableChatSttProviders(): List<ProviderOption> = listOf(OPENROUTER_PROVIDER)
+
+    override fun chatSttModelsForProvider(providerId: String): List<ProviderModelOption> =
+        when (providerId) {
+            OPENROUTER_PROVIDER_ID -> OPENROUTER_STT_MODELS
+            else -> emptyList()
+        }
+
+    override fun defaultChatSttModelNameForProvider(providerId: String): String? =
+        chatSttModelsForProvider(providerId).firstOrNull()?.id
+
+    override fun availableChatTtsProviders(): List<ProviderOption> = listOf(OPENROUTER_PROVIDER)
+
+    override fun chatTtsModelsForProvider(providerId: String): List<ProviderModelOption> =
+        when (providerId) {
+            OPENROUTER_PROVIDER_ID -> OPENROUTER_TTS_MODELS
+            else -> emptyList()
+        }
+
+    override fun defaultChatTtsModelNameForProvider(providerId: String): String? =
+        chatTtsModelsForProvider(providerId).firstOrNull()?.id
+
+    override fun availableChatAgentProviders(): List<ProviderOption> = availableProviders()
+
+    override fun chatAgentModelsForProvider(providerId: String): List<ProviderModelOption> =
+        summarizationModelsForProvider(providerId)
+
+    override fun defaultChatAgentModelNameForProvider(providerId: String): String? =
+        defaultSummarizationModelNameForProvider(providerId)
+
+    private companion object {
+        const val OPENROUTER_PROVIDER_ID = "openrouter"
+        val OPENROUTER_PROVIDER = ProviderOption(
+            id = OPENROUTER_PROVIDER_ID,
+            displayName = "OpenRouter",
+        )
+        val OPENROUTER_STT_MODELS = listOf(
+            ProviderModelOption(id = "elevenlabs/scribe-v3", displayName = "ElevenLabs Scribe v3"),
+            ProviderModelOption(id = "deepgram/nova-3", displayName = "Deepgram Nova-3"),
+        )
+        val OPENROUTER_TTS_MODELS = listOf(
+            ProviderModelOption(id = "elevenlabs/eleven-flash-v2.5", displayName = "ElevenLabs Flash v2.5"),
+            ProviderModelOption(id = "elevenlabs/eleven-v4-turbo", displayName = "ElevenLabs v4 Turbo"),
+        )
+    }
 }

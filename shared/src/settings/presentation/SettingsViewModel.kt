@@ -69,12 +69,42 @@ class SettingsViewModel(
                 val fellBack = providers.isNotEmpty() &&
                     (effectiveProviderId != settings.providerId || effectiveModelName != settings.modelName)
 
+                val chatSttProviders = providerCatalog.availableChatSttProviders()
+                val chatSttModels = providerCatalog.chatSttModelsForProvider(settings.chatSttProviderId)
+                val chatTtsProviders = providerCatalog.availableChatTtsProviders()
+                val chatTtsModels = providerCatalog.chatTtsModelsForProvider(settings.chatTtsProviderId)
+                val chatAgentProviders = providerCatalog.availableChatAgentProviders()
+                val effectiveChatAgentProviderId = when {
+                    chatAgentProviders.isEmpty() -> settings.chatAgentProviderId
+                    settings.chatAgentProviderId in chatAgentProviders.map { it.id } -> settings.chatAgentProviderId
+                    else -> chatAgentProviders.firstOrNull()?.id ?: settings.chatAgentProviderId
+                }
+                val chatAgentModels = if (chatAgentProviders.isEmpty()) {
+                    emptyList()
+                } else {
+                    providerCatalog.chatAgentModelsForProvider(effectiveChatAgentProviderId)
+                }
+                val defaultChatAgentModel =
+                    providerCatalog.defaultChatAgentModelNameForProvider(effectiveChatAgentProviderId)
+                val effectiveChatAgentModelName = when {
+                    chatAgentModels.isEmpty() -> settings.chatAgentModelName
+                    settings.chatAgentModelName in chatAgentModels.map { it.id } -> settings.chatAgentModelName
+                    else -> defaultChatAgentModel
+                        ?: chatAgentModels.firstOrNull()?.id
+                        ?: settings.chatAgentModelName
+                }
+
                 _uiState.update { current ->
                     val targetChanged = current.isLoading || current.targetLanguage != settings.targetLanguage
                     val userChanged = current.isLoading || current.userLanguage != settings.userLanguage
                     val useSavedPrompt = current.isLoading ||
                         (!current.isSavingAdditionalSystemPrompt &&
                             current.additionalSystemPromptDraft == current.additionalSystemPrompt)
+                    val useSavedChatPrompt = current.isLoading ||
+                        (!current.isSavingChatAdditionalSystemPrompt &&
+                            current.chatAdditionalSystemPromptDraft == current.chatAdditionalSystemPrompt)
+                    val useSavedVoiceId = current.isLoading ||
+                        current.chatTtsVoiceIdDraft == current.chatTtsVoiceId
 
                     current.copy(
                         targetLanguage = settings.targetLanguage,
@@ -86,6 +116,12 @@ class SettingsViewModel(
                             settings.additionalSystemPrompt
                         } else {
                             current.additionalSystemPromptDraft
+                        },
+                        chatAdditionalSystemPrompt = settings.chatAdditionalSystemPrompt,
+                        chatAdditionalSystemPromptDraft = if (useSavedChatPrompt) {
+                            settings.chatAdditionalSystemPrompt
+                        } else {
+                            current.chatAdditionalSystemPromptDraft
                         },
                         isCustomTargetLanguageSelected = if (targetChanged) {
                             LanguagePresets.findByCodeOrName(settings.targetLanguage) == null
@@ -107,6 +143,28 @@ class SettingsViewModel(
                         providerKeyStatus = domainState.providerKeyStatus,
                         hasApiKey = domainState.hasApiKey,
                         isReadyForSession = domainState.isReadyForSession,
+                        chatSttProviderId = settings.chatSttProviderId,
+                        chatSttModelName = settings.chatSttModelName,
+                        chatTtsProviderId = settings.chatTtsProviderId,
+                        chatTtsModelName = settings.chatTtsModelName,
+                        chatTtsVoiceId = settings.chatTtsVoiceId,
+                        chatTtsVoiceIdDraft = if (useSavedVoiceId) {
+                            settings.chatTtsVoiceId
+                        } else {
+                            current.chatTtsVoiceIdDraft
+                        },
+                        chatAgentProviderId = effectiveChatAgentProviderId,
+                        chatAgentModelName = effectiveChatAgentModelName,
+                        chatAutoPlayReplies = settings.chatAutoPlayReplies,
+                        availableChatSttProviders = chatSttProviders,
+                        availableChatSttModels = chatSttModels,
+                        availableChatTtsProviders = chatTtsProviders,
+                        availableChatTtsModels = chatTtsModels,
+                        availableChatAgentProviders = chatAgentProviders,
+                        availableChatAgentModels = chatAgentModels,
+                        hasOpenRouterApiKey = domainState.providerKeyStatus[AppSettings.OPENROUTER_PROVIDER_ID] == true,
+                        hasChatAgentApiKey = domainState.providerKeyStatus[effectiveChatAgentProviderId] == true,
+                        isReadyForChat = domainState.isReadyForChat,
                         statusMessage = if (fellBack) {
                             "Saved provider or model is no longer available. Using default provider/model."
                         } else {
@@ -132,6 +190,14 @@ class SettingsViewModel(
             settingsRepository.promptHistory.collect { history ->
                 _uiState.update { current ->
                     current.copy(promptHistory = history)
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.chatPromptHistory.collect { history ->
+                _uiState.update { current ->
+                    current.copy(chatPromptHistory = history)
                 }
             }
         }
@@ -545,6 +611,416 @@ class SettingsViewModel(
                     )
                 }
             }
+
+            SettingsAction.OpenChatSttModelPicker -> {
+                _uiState.update { it.copy(showChatSttModelPicker = true) }
+            }
+
+            SettingsAction.DismissChatSttModelPicker -> {
+                _uiState.update { it.copy(showChatSttModelPicker = false) }
+            }
+
+            is SettingsAction.SelectChatSttModel -> {
+                val selected = action.modelName.trim()
+                if (selected.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            showChatSttModelPicker = false,
+                            validationError = "Chat STT model name cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val supported = providerCatalog.chatSttModelsForProvider(_uiState.value.chatSttProviderId)
+                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
+                    _uiState.update {
+                        it.copy(
+                            showChatSttModelPicker = false,
+                            validationError = "Selected Chat STT model is not supported.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateChatSttModelName(selected)
+                    _uiState.update {
+                        it.copy(
+                            chatSttModelName = selected,
+                            showChatSttModelPicker = false,
+                            validationError = null,
+                            statusMessage = "Chat STT model saved.",
+                        )
+                    }
+                }
+            }
+
+            SettingsAction.OpenChatTtsModelPicker -> {
+                _uiState.update { it.copy(showChatTtsModelPicker = true) }
+            }
+
+            SettingsAction.DismissChatTtsModelPicker -> {
+                _uiState.update { it.copy(showChatTtsModelPicker = false) }
+            }
+
+            is SettingsAction.SelectChatTtsModel -> {
+                val selected = action.modelName.trim()
+                if (selected.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            showChatTtsModelPicker = false,
+                            validationError = "Chat TTS model name cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val supported = providerCatalog.chatTtsModelsForProvider(_uiState.value.chatTtsProviderId)
+                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
+                    _uiState.update {
+                        it.copy(
+                            showChatTtsModelPicker = false,
+                            validationError = "Selected Chat TTS model is not supported.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateChatTtsModelName(selected)
+                    _uiState.update {
+                        it.copy(
+                            chatTtsModelName = selected,
+                            showChatTtsModelPicker = false,
+                            validationError = null,
+                            statusMessage = "Chat TTS model saved.",
+                        )
+                    }
+                }
+            }
+
+            is SettingsAction.UpdateChatTtsVoiceIdDraft -> {
+                _uiState.update {
+                    it.copy(
+                        chatTtsVoiceIdDraft = action.value,
+                        validationError = null,
+                    )
+                }
+            }
+
+            SettingsAction.SaveChatTtsVoiceId -> {
+                val draft = _uiState.value.chatTtsVoiceIdDraft.trim()
+                if (draft.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            validationError = "Chat TTS Voice ID cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateChatTtsVoiceId(draft)
+                    _uiState.update {
+                        it.copy(
+                            chatTtsVoiceId = draft,
+                            chatTtsVoiceIdDraft = draft,
+                            validationError = null,
+                            statusMessage = "Chat TTS Voice ID saved.",
+                        )
+                    }
+                }
+            }
+
+            SettingsAction.OpenChatAgentProviderPicker -> {
+                _uiState.update { it.copy(showChatAgentProviderPicker = true) }
+            }
+
+            SettingsAction.DismissChatAgentProviderPicker -> {
+                _uiState.update { it.copy(showChatAgentProviderPicker = false) }
+            }
+
+            is SettingsAction.SelectChatAgentProvider -> {
+                val selectedId = action.providerId.trim()
+                if (selectedId.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            showChatAgentProviderPicker = false,
+                            validationError = "Chat Agent provider cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val providers = providerCatalog.availableChatAgentProviders()
+                if (providers.isNotEmpty() && selectedId !in providers.map { it.id }) {
+                    _uiState.update {
+                        it.copy(
+                            showChatAgentProviderPicker = false,
+                            validationError = "Selected Chat Agent provider is not available.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val switchedProvider = selectedId != _uiState.value.chatAgentProviderId
+                val currentModel = _uiState.value.chatAgentModelName
+                val models = providerCatalog.chatAgentModelsForProvider(selectedId)
+                val defaultModel = providerCatalog.defaultChatAgentModelNameForProvider(selectedId)
+                val needsModelReset = models.isNotEmpty() && currentModel !in models.map { it.id }
+                val newModel = if (needsModelReset) {
+                    defaultModel ?: models.firstOrNull()?.id ?: currentModel
+                } else {
+                    currentModel
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateChatAgentProviderId(selectedId)
+                    if (needsModelReset && newModel.isNotBlank()) {
+                        settingsRepository.updateChatAgentModelName(newModel)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            chatAgentProviderId = selectedId,
+                            chatAgentModelName = newModel,
+                            availableChatAgentModels = models,
+                            showChatAgentProviderPicker = false,
+                            chatAgentApiKeyDraft = if (switchedProvider) "" else it.chatAgentApiKeyDraft,
+                            isChatAgentApiKeyVisible = if (switchedProvider) false else it.isChatAgentApiKeyVisible,
+                            validationError = null,
+                            statusMessage = if (needsModelReset) {
+                                "Chat Agent provider updated. Model reset to $newModel."
+                            } else {
+                                "Chat Agent provider updated."
+                            },
+                        )
+                    }
+                }
+            }
+
+            SettingsAction.OpenChatAgentModelPicker -> {
+                _uiState.update { it.copy(showChatAgentModelPicker = true) }
+            }
+
+            SettingsAction.DismissChatAgentModelPicker -> {
+                _uiState.update { it.copy(showChatAgentModelPicker = false) }
+            }
+
+            is SettingsAction.SelectChatAgentModel -> {
+                val selected = action.modelName.trim()
+                if (selected.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            showChatAgentModelPicker = false,
+                            validationError = "Chat Agent model name cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val supported = providerCatalog.chatAgentModelsForProvider(_uiState.value.chatAgentProviderId)
+                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
+                    _uiState.update {
+                        it.copy(
+                            showChatAgentModelPicker = false,
+                            validationError = "Selected Chat Agent model is not supported.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateChatAgentModelName(selected)
+                    _uiState.update {
+                        it.copy(
+                            chatAgentModelName = selected,
+                            showChatAgentModelPicker = false,
+                            validationError = null,
+                            statusMessage = "Chat Agent model saved.",
+                        )
+                    }
+                }
+            }
+
+            is SettingsAction.ToggleChatAutoPlayReplies -> {
+                viewModelScope.launch {
+                    settingsRepository.updateChatAutoPlayReplies(action.enabled)
+                }
+            }
+
+            is SettingsAction.UpdateOpenRouterApiKeyDraft -> {
+                _uiState.update {
+                    it.copy(
+                        openRouterApiKeyDraft = action.value,
+                        validationError = null,
+                    )
+                }
+            }
+
+            SettingsAction.ToggleOpenRouterApiKeyVisibility -> {
+                _uiState.update { it.copy(isOpenRouterApiKeyVisible = !it.isOpenRouterApiKeyVisible) }
+            }
+
+            SettingsAction.SaveOpenRouterApiKey -> {
+                val draft = _uiState.value.openRouterApiKeyDraft.trim()
+                if (draft.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            validationError = "OpenRouter API key cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isSaving = true) }
+                    settingsRepository.saveApiKey(AppSettings.OPENROUTER_PROVIDER_ID, draft)
+                    _uiState.update {
+                        it.copy(
+                            openRouterApiKeyDraft = "",
+                            isOpenRouterApiKeyVisible = false,
+                            isSaving = false,
+                            validationError = null,
+                            statusMessage = "OpenRouter API key saved securely.",
+                        )
+                    }
+                    _events.trySend(SettingsEvent.Feedback("OpenRouter API key saved securely."))
+                }
+            }
+
+            SettingsAction.RequestClearOpenRouterApiKey -> {
+                _uiState.update { it.copy(showClearOpenRouterApiKeyDialog = true) }
+            }
+
+            SettingsAction.DismissClearOpenRouterApiKeyDialog -> {
+                _uiState.update { it.copy(showClearOpenRouterApiKeyDialog = false) }
+            }
+
+            SettingsAction.ConfirmClearOpenRouterApiKey -> {
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(
+                            showClearOpenRouterApiKeyDialog = false,
+                            isSaving = true,
+                        )
+                    }
+                    settingsRepository.clearApiKey(AppSettings.OPENROUTER_PROVIDER_ID)
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            validationError = null,
+                            statusMessage = "OpenRouter API key cleared.",
+                        )
+                    }
+                    _events.trySend(SettingsEvent.Feedback("OpenRouter API key cleared."))
+                }
+            }
+
+            is SettingsAction.UpdateChatAgentApiKeyDraft -> {
+                _uiState.update {
+                    it.copy(
+                        chatAgentApiKeyDraft = action.value,
+                        validationError = null,
+                    )
+                }
+            }
+
+            SettingsAction.ToggleChatAgentApiKeyVisibility -> {
+                _uiState.update { it.copy(isChatAgentApiKeyVisible = !it.isChatAgentApiKeyVisible) }
+            }
+
+            SettingsAction.SaveChatAgentApiKey -> {
+                val draft = _uiState.value.chatAgentApiKeyDraft.trim()
+                if (draft.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            validationError = "Chat Agent API key cannot be blank.",
+                            statusMessage = null,
+                        )
+                    }
+                    return
+                }
+                val activeProviderId = _uiState.value.chatAgentProviderId
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isSaving = true) }
+                    settingsRepository.saveApiKey(activeProviderId, draft)
+                    _uiState.update {
+                        it.copy(
+                            chatAgentApiKeyDraft = "",
+                            isChatAgentApiKeyVisible = false,
+                            isSaving = false,
+                            validationError = null,
+                            statusMessage = "Chat Agent API key saved securely.",
+                        )
+                    }
+                    _events.trySend(SettingsEvent.Feedback("Chat Agent API key saved securely."))
+                }
+            }
+
+            SettingsAction.RequestClearChatAgentApiKey -> {
+                _uiState.update { it.copy(showClearChatAgentApiKeyDialog = true) }
+            }
+
+            SettingsAction.DismissClearChatAgentApiKeyDialog -> {
+                _uiState.update { it.copy(showClearChatAgentApiKeyDialog = false) }
+            }
+
+            SettingsAction.ConfirmClearChatAgentApiKey -> {
+                val activeProviderId = _uiState.value.chatAgentProviderId
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(
+                            showClearChatAgentApiKeyDialog = false,
+                            isSaving = true,
+                        )
+                    }
+                    settingsRepository.clearApiKey(activeProviderId)
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            validationError = null,
+                            statusMessage = "Chat Agent API key cleared.",
+                        )
+                    }
+                    _events.trySend(SettingsEvent.Feedback("Chat Agent API key cleared."))
+                }
+            }
+
+            is SettingsAction.SelectPromptEditorTab -> {
+                _uiState.update { it.copy(selectedPromptTab = action.tab) }
+            }
+
+            is SettingsAction.UpdateChatAdditionalSystemPromptDraft -> {
+                if (!_uiState.value.isSavingChatAdditionalSystemPrompt) {
+                    _uiState.update { it.copy(chatAdditionalSystemPromptDraft = action.value) }
+                }
+            }
+
+            SettingsAction.SaveChatAdditionalSystemPrompt ->
+                commitChatAdditionalSystemPrompt(
+                    promptOverride = _uiState.value.chatAdditionalSystemPromptDraft.ifBlank { "" },
+                    recordHistory = true,
+                )
+
+            SettingsAction.ResetChatAdditionalSystemPrompt ->
+                commitChatAdditionalSystemPrompt(promptOverride = null)
+
+            SettingsAction.ClearChatAdditionalSystemPrompt ->
+                commitChatAdditionalSystemPrompt(promptOverride = "")
+
+            is SettingsAction.SelectChatPromptHistoryEntry -> {
+                val entry = _uiState.value.chatPromptHistory.firstOrNull { it.id == action.id } ?: return
+                commitChatAdditionalSystemPrompt(
+                    promptOverride = entry.text,
+                    recordHistory = false,
+                )
+            }
+
+            is SettingsAction.DeleteChatPromptHistoryEntry -> {
+                viewModelScope.launch {
+                    settingsRepository.deleteChatPromptHistoryEntry(action.id)
+                }
+            }
         }
     }
 
@@ -580,6 +1056,43 @@ class SettingsViewModel(
                 }
             } finally {
                 _uiState.update { it.copy(isSavingAdditionalSystemPrompt = false) }
+            }
+        }
+    }
+
+    private fun commitChatAdditionalSystemPrompt(
+        promptOverride: String?,
+        recordHistory: Boolean = false,
+    ) {
+        if (_uiState.value.isSavingChatAdditionalSystemPrompt) return
+
+        _uiState.update { it.copy(isSavingChatAdditionalSystemPrompt = true) }
+        viewModelScope.launch {
+            try {
+                if (promptOverride == null) {
+                    settingsRepository.resetChatAdditionalSystemPrompt()
+                } else {
+                    settingsRepository.updateChatAdditionalSystemPrompt(promptOverride)
+                    if (recordHistory) {
+                        settingsRepository.recordChatPromptHistory(promptOverride)
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        chatAdditionalSystemPromptDraft = promptOverride
+                            ?: AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
+                        validationError = null,
+                        statusMessage = "Chat additional system prompt updated.",
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(validationError = "Could not update the Chat additional system prompt.", statusMessage = null)
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingChatAdditionalSystemPrompt = false) }
             }
         }
     }

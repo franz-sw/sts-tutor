@@ -10,6 +10,17 @@ data class AppSettings(
     val includeVocabularyInSession: Boolean = DEFAULT_INCLUDE_VOCABULARY_IN_SESSION,
     val useAdditionalSystemPrompt: Boolean = DEFAULT_USE_ADDITIONAL_SYSTEM_PROMPT,
     val summarizationModelName: String = DEFAULT_SUMMARIZATION_MODEL_NAME,
+    val chatSttProviderId: String = DEFAULT_CHAT_STT_PROVIDER_ID,
+    val chatSttModelName: String = DEFAULT_CHAT_STT_MODEL_NAME,
+    val chatTtsProviderId: String = DEFAULT_CHAT_TTS_PROVIDER_ID,
+    val chatTtsModelName: String = DEFAULT_CHAT_TTS_MODEL_NAME,
+    val chatTtsVoiceId: String = DEFAULT_CHAT_TTS_VOICE_ID,
+    val chatAgentProviderId: String = DEFAULT_CHAT_AGENT_PROVIDER_ID,
+    val chatAgentModelName: String = DEFAULT_CHAT_AGENT_MODEL_NAME,
+    val chatAutoPlayReplies: Boolean = DEFAULT_CHAT_AUTO_PLAY_REPLIES,
+    val chatIncludeVocabulary: Boolean = DEFAULT_CHAT_INCLUDE_VOCABULARY,
+    val chatSaveSessionPermanently: Boolean = DEFAULT_CHAT_SAVE_SESSION_PERMANENTLY,
+    val chatAdditionalSystemPrompt: String = DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
 ) {
     companion object {
         const val DEFAULT_TARGET_LANGUAGE = "hu"
@@ -21,5 +32,18 @@ data class AppSettings(
             "If the user opens with a specific topic, address it immediately without an introduction or opening remarks."
         const val DEFAULT_INCLUDE_VOCABULARY_IN_SESSION = true
         const val DEFAULT_USE_ADDITIONAL_SYSTEM_PROMPT = true
+
+        const val OPENROUTER_PROVIDER_ID = "openrouter"
+        const val DEFAULT_CHAT_STT_PROVIDER_ID = OPENROUTER_PROVIDER_ID
+        const val DEFAULT_CHAT_STT_MODEL_NAME = "elevenlabs/scribe-v3"
+        const val DEFAULT_CHAT_TTS_PROVIDER_ID = OPENROUTER_PROVIDER_ID
+        const val DEFAULT_CHAT_TTS_MODEL_NAME = "elevenlabs/eleven-flash-v2.5"
+        const val DEFAULT_CHAT_TTS_VOICE_ID = "polm59PrdXp5lKpce2EG"
+        const val DEFAULT_CHAT_AGENT_PROVIDER_ID = DEFAULT_PROVIDER_ID
+        const val DEFAULT_CHAT_AGENT_MODEL_NAME = DEFAULT_SUMMARIZATION_MODEL_NAME
+        const val DEFAULT_CHAT_AUTO_PLAY_REPLIES = true
+        const val DEFAULT_CHAT_INCLUDE_VOCABULARY = true
+        const val DEFAULT_CHAT_SAVE_SESSION_PERMANENTLY = false
+        const val DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT = ""
     }
 }

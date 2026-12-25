@@ -32,7 +32,11 @@ class SettingsRepositoryImpl(
             .flatMapLatest { appSettings ->
                 val providerIds = (
                     providerCatalog?.availableProviders()?.map { it.id }.orEmpty() +
-                        appSettings.providerId
+                        appSettings.providerId +
+                        AppSettings.OPENROUTER_PROVIDER_ID +
+                        appSettings.chatSttProviderId +
+                        appSettings.chatTtsProviderId +
+                        appSettings.chatAgentProviderId
                     )
                     .filter { it.isNotBlank() }
                     .distinct()
@@ -63,6 +67,9 @@ class SettingsRepositoryImpl(
 
     override val promptHistory: Flow<List<PromptHistoryEntry>> =
         localDataSource.promptHistory.distinctUntilChanged()
+
+    override val chatPromptHistory: Flow<List<PromptHistoryEntry>> =
+        localDataSource.chatPromptHistory.distinctUntilChanged()
 
     override suspend fun updateTargetLanguage(language: String) {
         val trimmed = language.trim()
@@ -153,6 +160,97 @@ class SettingsRepositoryImpl(
         val trimmedProvider = providerId.trim()
         if (trimmedProvider.isNotEmpty()) {
             credentialStore.clearApiKey(trimmedProvider)
+        }
+    }
+
+    override suspend fun updateChatSttProviderId(providerId: String) {
+        val trimmed = providerId.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatSttProviderId(trimmed)
+        }
+    }
+
+    override suspend fun updateChatSttModelName(modelName: String) {
+        val trimmed = modelName.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatSttModelName(trimmed)
+        }
+    }
+
+    override suspend fun updateChatTtsProviderId(providerId: String) {
+        val trimmed = providerId.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatTtsProviderId(trimmed)
+        }
+    }
+
+    override suspend fun updateChatTtsModelName(modelName: String) {
+        val trimmed = modelName.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatTtsModelName(trimmed)
+        }
+    }
+
+    override suspend fun updateChatTtsVoiceId(voiceId: String) {
+        val trimmed = voiceId.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatTtsVoiceId(trimmed)
+        }
+    }
+
+    override suspend fun updateChatAgentProviderId(providerId: String) {
+        val trimmed = providerId.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatAgentProviderId(trimmed)
+        }
+    }
+
+    override suspend fun updateChatAgentModelName(modelName: String) {
+        val trimmed = modelName.trim()
+        if (trimmed.isNotEmpty()) {
+            localDataSource.updateChatAgentModelName(trimmed)
+        }
+    }
+
+    override suspend fun updateChatAutoPlayReplies(enabled: Boolean) {
+        localDataSource.updateChatAutoPlayReplies(enabled)
+    }
+
+    override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
+        localDataSource.updateChatIncludeVocabulary(enabled)
+    }
+
+    override suspend fun updateChatSaveSessionPermanently(enabled: Boolean) {
+        localDataSource.updateChatSaveSessionPermanently(enabled)
+    }
+
+    override suspend fun updateChatAdditionalSystemPrompt(prompt: String) {
+        localDataSource.updateChatAdditionalSystemPrompt(prompt.ifBlank { "" })
+    }
+
+    override suspend fun resetChatAdditionalSystemPrompt() {
+        localDataSource.resetChatAdditionalSystemPrompt()
+    }
+
+    override suspend fun recordChatPromptHistory(text: String) {
+        if (text.isBlank() || text == AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT) return
+        val current = localDataSource.chatPromptHistory.first()
+        val existing = current.firstOrNull { it.text == text }
+        val savedAt = nowEpochMs()
+        val entry = PromptHistoryEntry(
+            id = existing?.id ?: "$savedAt-${nextEntryCounter++}",
+            text = text,
+            savedAtEpochMs = savedAt,
+        )
+        val updated = listOf(entry) + current.filterNot { it.text == text }
+        localDataSource.saveChatPromptHistory(updated)
+    }
+
+    override suspend fun deleteChatPromptHistoryEntry(id: String) {
+        val current = localDataSource.chatPromptHistory.first()
+        val updated = current.filterNot { it.id == id }
+        if (updated.size != current.size) {
+            localDataSource.saveChatPromptHistory(updated)
         }
     }
 }
