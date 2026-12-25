@@ -16,6 +16,14 @@ class SessionSummaryRepositoryImpl(
     override suspend fun save(summary: SessionSummary) {
         dao.insertAndPrune(summary.toEntity())
     }
+
+    override suspend fun deleteById(id: String) {
+        dao.deleteById(id)
+    }
+
+    override suspend fun deleteAllByTargetLanguage(targetLanguage: String) {
+        dao.deleteAllByTargetLanguage(targetLanguage)
+    }
 }
 
 internal fun SessionSummaryEntity.toDomain(): SessionSummary = SessionSummary(

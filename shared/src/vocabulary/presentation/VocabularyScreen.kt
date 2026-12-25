@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.vocabulary.presentation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,6 +17,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +38,8 @@ import de.franzsw.ststutor.core.presentation.design_system.components.DefaultLoa
 import de.franzsw.ststutor.core.presentation.design_system.components.HintCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
 import de.franzsw.ststutor.core.presentation.navigation.VocabularyRoute
+import de.franzsw.ststutor.vocabulary.domain.ChatHistorySession
+import de.franzsw.ststutor.vocabulary.domain.LiveHistorySummary
 import de.franzsw.ststutor.vocabulary.domain.VocabularyItem
 import de.franzsw.ststutor.vocabulary.domain.VocabularyReinforcementEngine
 import de.franzsw.ststutor.vocabulary.domain.VocabularyStatus
@@ -43,14 +49,18 @@ import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
 
-fun EntryProviderScope<NavKey>.vocabularyEntries(backStack: NavBackStack<NavKey>) {
+fun EntryProviderScope<NavKey>.vocabularyEntries(
+    @Suppress("UNUSED_PARAMETER") backStack: NavBackStack<NavKey>,
+    onOpenChatSession: (String) -> Unit = {},
+) {
     entry<VocabularyRoute> {
-        VocabularyRoot()
+        VocabularyRoot(onOpenChatSession = onOpenChatSession)
     }
 }
 
 @Composable
 fun VocabularyRoot(
+    onOpenChatSession: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: VocabularyViewModel = koinViewModel(),
 ) {
@@ -58,6 +68,7 @@ fun VocabularyRoot(
     VocabularyScreen(
         state = state,
         onAction = viewModel::onAction,
+        onOpenChatSession = onOpenChatSession,
         modifier = modifier,
     )
 }
@@ -67,6 +78,7 @@ fun VocabularyRoot(
 fun VocabularyScreen(
     state: VocabularyUiState,
     onAction: (VocabularyAction) -> Unit,
+    onOpenChatSession: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (state.isLoading) {
@@ -86,7 +98,7 @@ fun VocabularyScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LCHeadline(
-                name = "Vocabulary",
+                name = "Data",
                 modifier = Modifier.weight(1f),
             )
             if (state.targetLanguage.isNotBlank()) {
@@ -105,6 +117,105 @@ fun VocabularyScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(12.dp))
+
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            DataTabSection.entries.forEachIndexed { index, section ->
+                SegmentedButton(
+                    selected = state.selectedSection == section,
+                    onClick = { onAction(VocabularyAction.SelectSection(section)) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = DataTabSection.entries.size,
+                    ),
+                    label = { Text(section.label) },
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        when (state.selectedSection) {
+            DataTabSection.VOCABULARY -> VocabularySectionContent(
+                state = state,
+                onAction = onAction,
+            )
+
+            DataTabSection.CHAT -> ChatHistorySectionContent(
+                sessions = state.chatSessions,
+                onOpenSession = onOpenChatSession,
+                onRequestDeleteSession = { onAction(VocabularyAction.RequestDeleteChatSession(it)) },
+                onRequestDeleteAll = { onAction(VocabularyAction.RequestDeleteAllChatSessions) },
+            )
+
+            DataTabSection.LIVE -> LiveHistorySectionContent(
+                summaries = state.liveSummaries,
+                expandedIds = state.expandedLiveSummaryIds,
+                onToggleExpanded = { onAction(VocabularyAction.ToggleLiveSummaryExpanded(it)) },
+                onRequestDeleteSummary = { onAction(VocabularyAction.RequestDeleteLiveSummary(it)) },
+                onRequestDeleteAll = { onAction(VocabularyAction.RequestDeleteAllLiveSummaries) },
+            )
+        }
+    }
+
+    state.pendingDeleteConfirmation?.let { pending ->
+        val (title, message) = when (pending) {
+            is DataDeleteConfirmation.VocabularyWord -> {
+                "Delete Word?" to "Permanently remove \"${pending.item.term}\" and its practice history?"
+            }
+
+            is DataDeleteConfirmation.ChatSession -> {
+                val label = pending.session.title.ifBlank { "Untitled Chat" }
+                "Delete Chat Session?" to "Permanently delete \"$label\" and its audio files?"
+            }
+
+            DataDeleteConfirmation.AllChatSessions -> {
+                val lang = state.targetLanguage.uppercase().ifBlank { "this language" }
+                "Delete All Chat Sessions?" to
+                    "Permanently delete all ${state.chatSessions.size} saved chat sessions and their audio files for $lang?"
+            }
+
+            is DataDeleteConfirmation.LiveSummary -> {
+                val topic = pending.summary.topic.ifBlank { "Live Session" }
+                "Delete Live Summary?" to "Permanently delete the summary for \"$topic\"?"
+            }
+
+            DataDeleteConfirmation.AllLiveSummaries -> {
+                val lang = state.targetLanguage.uppercase().ifBlank { "this language" }
+                "Delete All Live Summaries?" to
+                    "Permanently delete all ${state.liveSummaries.size} saved live session summaries for $lang?"
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { onAction(VocabularyAction.DismissDeleteDialog) },
+            title = { Text(title) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(
+                    onClick = { onAction(VocabularyAction.ConfirmDelete) },
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { onAction(VocabularyAction.DismissDeleteDialog) },
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VocabularySectionContent(
+    state: VocabularyUiState,
+    onAction: (VocabularyAction) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -155,29 +266,217 @@ fun VocabularyScreen(
             }
         }
     }
+}
 
-    state.itemPendingDelete?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { onAction(VocabularyAction.DismissDeleteDialog) },
-            title = { Text("Delete Word?") },
-            text = {
-                Text("Permanently remove \"${pending.term}\" and its practice history?")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { onAction(VocabularyAction.ConfirmDeleteItem) },
+@Composable
+private fun ChatHistorySectionContent(
+    sessions: List<ChatHistorySession>,
+    onOpenSession: (String) -> Unit,
+    onRequestDeleteSession: (ChatHistorySession) -> Unit,
+    onRequestDeleteAll: () -> Unit,
+) {
+    if (sessions.isEmpty()) {
+        HintCard(
+            hintTitle = "No Saved Chats",
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "Saved chat sessions for this target language will appear here. Tap any saved session to reopen it in the Chat tab.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${sessions.size} saved ${if (sessions.size == 1) "session" else "sessions"}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onRequestDeleteAll) {
+                Text("Delete All", color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(
+                items = sessions,
+                key = { it.id },
+            ) { session ->
+                ChatHistoryCard(
+                    session = session,
+                    onClick = { onOpenSession(session.id) },
+                    onRequestDelete = { onRequestDeleteSession(session) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatHistoryCard(
+    session: ChatHistorySession,
+    onClick: () -> Unit,
+    onRequestDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CustomElevatedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = session.title.ifBlank { "Untitled Chat" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Updated ${formatTimestamp(Instant.fromEpochMilliseconds(session.updatedAtEpochMs))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onRequestDelete) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveHistorySectionContent(
+    summaries: List<LiveHistorySummary>,
+    expandedIds: Set<String>,
+    onToggleExpanded: (String) -> Unit,
+    onRequestDeleteSummary: (LiveHistorySummary) -> Unit,
+    onRequestDeleteAll: () -> Unit,
+) {
+    if (summaries.isEmpty()) {
+        HintCard(
+            hintTitle = "No Live Summaries",
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "Summarized live tutoring sessions for this target language will appear here for review.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${summaries.size} saved ${if (summaries.size == 1) "summary" else "summaries"}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onRequestDeleteAll) {
+                Text("Delete All", color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(
+                items = summaries,
+                key = { it.id },
+            ) { summary ->
+                LiveHistoryCard(
+                    summary = summary,
+                    isExpanded = summary.id in expandedIds,
+                    onClick = { onToggleExpanded(summary.id) },
+                    onRequestDelete = { onRequestDeleteSummary(summary) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveHistoryCard(
+    summary: LiveHistorySummary,
+    isExpanded: Boolean,
+    onClick: () -> Unit,
+    onRequestDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CustomElevatedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    Text(
+                        text = summary.topic.ifBlank { "Live Session" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = formatTimestamp(Instant.fromEpochMilliseconds(summary.createdAtEpochMs)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onRequestDelete) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { onAction(VocabularyAction.DismissDeleteDialog) },
-                ) {
-                    Text("Cancel")
-                }
-            },
-        )
+            }
+
+            if (isExpanded) {
+                Text(
+                    text = summary.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                Text(
+                    text = "Tap to view summary",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
     }
 }
 

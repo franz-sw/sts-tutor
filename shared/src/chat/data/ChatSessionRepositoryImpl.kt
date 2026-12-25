@@ -20,11 +20,17 @@ class ChatSessionRepositoryImpl(
     override fun observeSessions(): Flow<List<ChatSession>> =
         dao.observeSessions().map { entities -> entities.map { it.toDomain() } }
 
+    override fun observeSessionsByTargetLanguage(targetLanguage: String): Flow<List<ChatSession>> =
+        dao.observeSessionsByTargetLanguage(targetLanguage).map { entities -> entities.map { it.toDomain() } }
+
     override fun observeMessages(sessionId: String): Flow<List<ChatMessage>> =
         dao.observeMessages(sessionId).map { entities -> entities.map { it.toDomain() } }
 
     override suspend fun getSession(sessionId: String): ChatSession? =
         dao.getSession(sessionId)?.toDomain()
+
+    override suspend fun getSessionIdsByTargetLanguage(targetLanguage: String): List<String> =
+        dao.getSessionIdsByTargetLanguage(targetLanguage)
 
     override suspend fun getMessages(sessionId: String): List<ChatMessage> =
         dao.getMessages(sessionId).map { it.toDomain() }
@@ -51,6 +57,10 @@ class ChatSessionRepositoryImpl(
 
     override suspend fun deleteSession(sessionId: String) {
         dao.deleteSession(sessionId)
+    }
+
+    override suspend fun deleteSessionsByTargetLanguage(targetLanguage: String) {
+        dao.deleteSessionsByTargetLanguage(targetLanguage)
     }
 
     private fun ChatSessionEntity.toDomain(): ChatSession = ChatSession(

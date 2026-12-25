@@ -1,6 +1,8 @@
 package de.franzsw.ststutor.core.di
 
 import de.franzsw.ststutor.chat.di.chatModule
+import de.franzsw.ststutor.chat.domain.ChatAudioStorage
+import de.franzsw.ststutor.chat.domain.ChatSessionRepository
 import de.franzsw.ststutor.chat.domain.ChatSessionVocabulary
 import de.franzsw.ststutor.chat.domain.ChatSettings
 import de.franzsw.ststutor.chat.domain.ChatSettingsPort
@@ -8,6 +10,7 @@ import de.franzsw.ststutor.chat.domain.ChatVocabularyEntry
 import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.livetutor.di.livetutorModule
+import de.franzsw.ststutor.livetutor.domain.SessionSummaryRepository
 import de.franzsw.ststutor.livetutor.domain.TutorPracticeOutcome
 import de.franzsw.ststutor.livetutor.domain.TutorSessionSettings
 import de.franzsw.ststutor.livetutor.domain.TutorSessionVocabulary
@@ -20,6 +23,10 @@ import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import de.franzsw.ststutor.vocabulary.di.vocabularyModule
+import de.franzsw.ststutor.vocabulary.domain.ChatHistoryPort
+import de.franzsw.ststutor.vocabulary.domain.ChatHistorySession
+import de.franzsw.ststutor.vocabulary.domain.LiveHistoryPort
+import de.franzsw.ststutor.vocabulary.domain.LiveHistorySummary
 import de.franzsw.ststutor.vocabulary.domain.TargetLanguageProvider
 import de.franzsw.ststutor.vocabulary.domain.VocabularyItem
 import de.franzsw.ststutor.vocabulary.domain.VocabularyRepository
@@ -223,6 +230,64 @@ val appModule = module {
                     vocabularyItemId = existing.id,
                     contextNote = contextNote,
                 )
+            }
+        }
+    }
+    single<ChatHistoryPort> {
+        val chatSessionRepository: ChatSessionRepository = get()
+        val chatAudioStorage: ChatAudioStorage = get()
+        object : ChatHistoryPort {
+            override fun observeSessions(targetLanguage: String): Flow<List<ChatHistorySession>> =
+                chatSessionRepository.observeSessionsByTargetLanguage(targetLanguage)
+                    .map { sessions ->
+                        sessions.map { session ->
+                            ChatHistorySession(
+                                id = session.id,
+                                title = session.title,
+                                targetLanguage = session.targetLanguage,
+                                createdAtEpochMs = session.createdAtEpochMs,
+                                updatedAtEpochMs = session.updatedAtEpochMs,
+                            )
+                        }
+                    }
+
+            override suspend fun deleteSession(sessionId: String) {
+                chatSessionRepository.deleteSession(sessionId)
+                chatAudioStorage.deleteSessionAudio(sessionId, permanent = true)
+            }
+
+            override suspend fun deleteAllSessions(targetLanguage: String) {
+                val sessionIds = chatSessionRepository.getSessionIdsByTargetLanguage(targetLanguage)
+                chatSessionRepository.deleteSessionsByTargetLanguage(targetLanguage)
+                sessionIds.forEach { sessionId ->
+                    chatAudioStorage.deleteSessionAudio(sessionId, permanent = true)
+                }
+            }
+        }
+    }
+    single<LiveHistoryPort> {
+        val sessionSummaryRepository: SessionSummaryRepository = get()
+        object : LiveHistoryPort {
+            override fun observeSummaries(targetLanguage: String): Flow<List<LiveHistorySummary>> =
+                sessionSummaryRepository.observeByTargetLanguage(targetLanguage)
+                    .map { summaries ->
+                        summaries.map { summary ->
+                            LiveHistorySummary(
+                                id = summary.id,
+                                targetLanguage = summary.targetLanguage,
+                                topic = summary.topic,
+                                summary = summary.summary,
+                                createdAtEpochMs = summary.createdAtEpochMs,
+                            )
+                        }
+                    }
+
+            override suspend fun deleteSummary(summaryId: String) {
+                sessionSummaryRepository.deleteById(summaryId)
+            }
+
+            override suspend fun deleteAllSummaries(targetLanguage: String) {
+                sessionSummaryRepository.deleteAllByTargetLanguage(targetLanguage)
             }
         }
     }

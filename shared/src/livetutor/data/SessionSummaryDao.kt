@@ -21,6 +21,12 @@ interface SessionSummaryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SessionSummaryEntity)
 
+    @Query("DELETE FROM session_summaries WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM session_summaries WHERE targetLanguage = :targetLanguage")
+    suspend fun deleteAllByTargetLanguage(targetLanguage: String)
+
     @Query(
         """
         DELETE FROM session_summaries

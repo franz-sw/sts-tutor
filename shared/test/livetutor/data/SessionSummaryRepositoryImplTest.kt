@@ -27,6 +27,14 @@ class SessionSummaryRepositoryImplTest {
             }
         }
 
+        override suspend fun deleteById(id: String) {
+            items.update { current -> current.filterNot { it.id == id } }
+        }
+
+        override suspend fun deleteAllByTargetLanguage(targetLanguage: String) {
+            items.update { current -> current.filterNot { it.targetLanguage == targetLanguage } }
+        }
+
         override suspend fun pruneOlderThanNewest(maxCount: Int) {
             items.update { current ->
                 current.sortedByDescending { it.createdAtEpochMs }.take(maxCount)
@@ -102,5 +110,23 @@ class SessionSummaryRepositoryImplTest {
 
         val esResults = repository.observeByTargetLanguage("es").first()
         assertEquals(listOf("es-1"), esResults.map { it.id })
+    }
+
+    @Test
+    fun deleteByIdAndDeleteAllByTargetLanguageRemoveOnlyTargetedSummaries() = runTest {
+        val dao = FakeSessionSummaryDao()
+        val repository = SessionSummaryRepositoryImpl(dao)
+
+        repository.save(SessionSummary("de-1", "de", "T1", "S1", 1_000L))
+        repository.save(SessionSummary("de-2", "de", "T2", "S2", 2_000L))
+        repository.save(SessionSummary("es-1", "es", "T3", "S3", 3_000L))
+
+        repository.deleteById("de-1")
+        assertEquals(listOf("de-2"), repository.observeByTargetLanguage("de").first().map { it.id })
+        assertEquals(listOf("es-1"), repository.observeByTargetLanguage("es").first().map { it.id })
+
+        repository.deleteAllByTargetLanguage("de")
+        assertEquals(emptyList(), repository.observeByTargetLanguage("de").first())
+        assertEquals(listOf("es-1"), repository.observeByTargetLanguage("es").first().map { it.id })
     }
 }

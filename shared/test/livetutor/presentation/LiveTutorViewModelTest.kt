@@ -557,6 +557,14 @@ class LiveTutorViewModelTest {
         override suspend fun save(summary: SessionSummary) {
             items.value = items.value.filterNot { it.id == summary.id } + summary
         }
+
+        override suspend fun deleteById(id: String) {
+            items.value = items.value.filterNot { it.id == id }
+        }
+
+        override suspend fun deleteAllByTargetLanguage(targetLanguage: String) {
+            items.value = items.value.filterNot { it.targetLanguage == targetLanguage }
+        }
     }
 
     private fun defaultSettings(

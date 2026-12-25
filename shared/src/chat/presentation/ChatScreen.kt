@@ -79,16 +79,39 @@ import kotlin.time.Instant
 fun EntryProviderScope<NavKey>.chatEntries(
     @Suppress("UNUSED_PARAMETER") backStack: NavBackStack<NavKey>,
     onNavigateToSettings: () -> Unit,
+    pendingChatSessionId: String? = null,
+    onConsumePendingChatSession: () -> Unit = {},
 ) {
     entry<ChatRoute> {
-        val viewModel: ChatViewModel = koinViewModel()
-        val state by viewModel.uiState.collectAsStateWithLifecycle()
-        ChatScreen(
-            state = state,
-            onAction = viewModel::onAction,
+        ChatRoot(
             onNavigateToSettings = onNavigateToSettings,
+            pendingChatSessionId = pendingChatSessionId,
+            onConsumePendingChatSession = onConsumePendingChatSession,
         )
     }
+}
+
+@Composable
+fun ChatRoot(
+    onNavigateToSettings: () -> Unit,
+    pendingChatSessionId: String? = null,
+    onConsumePendingChatSession: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    viewModel: ChatViewModel = koinViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingChatSessionId) {
+        if (pendingChatSessionId != null) {
+            viewModel.onAction(ChatAction.OpenSavedSession(pendingChatSessionId))
+            onConsumePendingChatSession()
+        }
+    }
+    ChatScreen(
+        state = state,
+        onAction = viewModel::onAction,
+        onNavigateToSettings = onNavigateToSettings,
+        modifier = modifier,
+    )
 }
 
 @Composable

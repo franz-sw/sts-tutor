@@ -1,7 +1,15 @@
 package de.franzsw.ststutor.vocabulary.presentation
 
+import de.franzsw.ststutor.vocabulary.domain.ChatHistorySession
+import de.franzsw.ststutor.vocabulary.domain.LiveHistorySummary
 import de.franzsw.ststutor.vocabulary.domain.VocabularyItem
 import de.franzsw.ststutor.vocabulary.domain.VocabularyStatus
+
+enum class DataTabSection(val label: String) {
+    VOCABULARY("Vocabulary"),
+    CHAT("Chat"),
+    LIVE("Live"),
+}
 
 enum class VocabularyFilter(val label: String) {
     ALL("All"),
@@ -9,11 +17,23 @@ enum class VocabularyFilter(val label: String) {
     MAINTENANCE("Maintenance"),
 }
 
+sealed interface DataDeleteConfirmation {
+    data class VocabularyWord(val item: VocabularyItem) : DataDeleteConfirmation
+    data class ChatSession(val session: ChatHistorySession) : DataDeleteConfirmation
+    data object AllChatSessions : DataDeleteConfirmation
+    data class LiveSummary(val summary: LiveHistorySummary) : DataDeleteConfirmation
+    data object AllLiveSummaries : DataDeleteConfirmation
+}
+
 data class VocabularyUiState(
     val targetLanguage: String = "",
+    val selectedSection: DataTabSection = DataTabSection.VOCABULARY,
     val selectedFilter: VocabularyFilter = VocabularyFilter.ALL,
     val allItems: List<VocabularyItem> = emptyList(),
-    val itemPendingDelete: VocabularyItem? = null,
+    val chatSessions: List<ChatHistorySession> = emptyList(),
+    val liveSummaries: List<LiveHistorySummary> = emptyList(),
+    val expandedLiveSummaryIds: Set<String> = emptySet(),
+    val pendingDeleteConfirmation: DataDeleteConfirmation? = null,
     val isLoading: Boolean = true,
 ) {
     val activeCount: Int

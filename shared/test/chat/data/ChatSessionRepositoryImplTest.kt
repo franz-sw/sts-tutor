@@ -24,10 +24,20 @@ class ChatSessionRepositoryImplTest {
         override fun observeSessions(): Flow<List<ChatSessionEntity>> =
             sessions.map { map -> map.values.sortedByDescending { it.updatedAtEpochMs } }
 
+        override fun observeSessionsByTargetLanguage(targetLanguage: String): Flow<List<ChatSessionEntity>> =
+            sessions.map { map ->
+                map.values
+                    .filter { it.targetLanguage == targetLanguage }
+                    .sortedByDescending { it.updatedAtEpochMs }
+            }
+
         override fun observeMessages(sessionId: String): Flow<List<ChatMessageEntity>> =
             messages.map { list -> list.filter { it.sessionId == sessionId }.sortedBy { it.createdAtEpochMs } }
 
         override suspend fun getSession(sessionId: String): ChatSessionEntity? = sessions.value[sessionId]
+
+        override suspend fun getSessionIdsByTargetLanguage(targetLanguage: String): List<String> =
+            sessions.value.values.filter { it.targetLanguage == targetLanguage }.map { it.id }
 
         override suspend fun getMessages(sessionId: String): List<ChatMessageEntity> =
             messages.value.filter { it.sessionId == sessionId }.sortedBy { it.createdAtEpochMs }
@@ -57,6 +67,15 @@ class ChatSessionRepositoryImplTest {
         override suspend fun deleteSession(sessionId: String) {
             sessions.update { it - sessionId }
             messages.update { list -> list.filterNot { it.sessionId == sessionId } }
+        }
+
+        override suspend fun deleteSessionsByTargetLanguage(targetLanguage: String) {
+            val removedIds = sessions.value.values
+                .filter { it.targetLanguage == targetLanguage }
+                .map { it.id }
+                .toSet()
+            sessions.update { map -> map.filterValues { it.targetLanguage != targetLanguage } }
+            messages.update { list -> list.filterNot { it.sessionId in removedIds } }
         }
     }
 
@@ -88,5 +107,34 @@ class ChatSessionRepositoryImplTest {
         assertNull(repo.getSession("s1"))
         assertTrue(repo.getMessages("s1").isEmpty())
         assertEquals(listOf("s2"), repo.observeSessions().first().map { it.id })
+    }
+
+    @Test
+    fun observesSessionsByTargetLanguageAndBulkDeletesOnlyTargetLanguage() = runTest {
+        val dao = FakeChatDao()
+        val repo = ChatSessionRepositoryImpl(dao)
+
+        repo.createSession(ChatSession("de-1", "German 1", "de", true, 100L, 100L))
+        repo.createSession(ChatSession("de-2", "German 2", "de", false, 200L, 300L))
+        repo.createSession(ChatSession("fr-1", "French 1", "fr", true, 150L, 250L))
+        repo.insertMessage(
+            ChatMessage("m-de", "de-1", ChatMessageRole.USER, ChatInputType.TEXT, "Hallo", emptyList(), null, null, 110L),
+        )
+        repo.insertMessage(
+            ChatMessage("m-fr", "fr-1", ChatMessageRole.USER, ChatInputType.TEXT, "Bonjour", emptyList(), null, null, 160L),
+        )
+
+        val deSessions = repo.observeSessionsByTargetLanguage("de").first()
+        assertEquals(listOf("de-2", "de-1"), deSessions.map { it.id })
+
+        val deIds = repo.getSessionIdsByTargetLanguage("de").toSet()
+        assertEquals(setOf("de-1", "de-2"), deIds)
+
+        repo.deleteSessionsByTargetLanguage("de")
+
+        assertTrue(repo.observeSessionsByTargetLanguage("de").first().isEmpty())
+        assertTrue(repo.getMessages("de-1").isEmpty())
+        assertEquals(listOf("fr-1"), repo.observeSessionsByTargetLanguage("fr").first().map { it.id })
+        assertEquals(listOf("m-fr"), repo.getMessages("fr-1").map { it.id })
     }
 }

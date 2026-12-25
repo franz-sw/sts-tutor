@@ -11,6 +11,9 @@ interface ChatDao {
     @Query("SELECT * FROM chat_sessions ORDER BY updatedAtEpochMs DESC")
     fun observeSessions(): Flow<List<ChatSessionEntity>>
 
+    @Query("SELECT * FROM chat_sessions WHERE targetLanguage = :targetLanguage ORDER BY updatedAtEpochMs DESC")
+    fun observeSessionsByTargetLanguage(targetLanguage: String): Flow<List<ChatSessionEntity>>
+
     @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY createdAtEpochMs ASC")
     fun observeMessages(sessionId: String): Flow<List<ChatMessageEntity>>
 
@@ -32,6 +35,12 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(entity: ChatMessageEntity)
 
+    @Query("SELECT id FROM chat_sessions WHERE targetLanguage = :targetLanguage")
+    suspend fun getSessionIdsByTargetLanguage(targetLanguage: String): List<String>
+
     @Query("DELETE FROM chat_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
+
+    @Query("DELETE FROM chat_sessions WHERE targetLanguage = :targetLanguage")
+    suspend fun deleteSessionsByTargetLanguage(targetLanguage: String)
 }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -79,9 +80,13 @@ class ChatViewModelTest {
         val sessions = MutableStateFlow<List<ChatSession>>(emptyList())
         val messages = mutableListOf<ChatMessage>()
         override fun observeSessions(): Flow<List<ChatSession>> = sessions
+        override fun observeSessionsByTargetLanguage(targetLanguage: String): Flow<List<ChatSession>> =
+            sessions.map { list -> list.filter { it.targetLanguage == targetLanguage } }
         override fun observeMessages(sessionId: String): Flow<List<ChatMessage>> =
             MutableStateFlow(messages.filter { it.sessionId == sessionId })
         override suspend fun getSession(sessionId: String): ChatSession? = sessions.value.firstOrNull { it.id == sessionId }
+        override suspend fun getSessionIdsByTargetLanguage(targetLanguage: String): List<String> =
+            sessions.value.filter { it.targetLanguage == targetLanguage }.map { it.id }
         override suspend fun getMessages(sessionId: String): List<ChatMessage> = messages.filter { it.sessionId == sessionId }
         override suspend fun createSession(session: ChatSession) { sessions.update { listOf(session) + it } }
         override suspend fun updateSessionTitleAndTimestamp(sessionId: String, title: String, updatedAtEpochMs: Long) {
@@ -92,6 +97,11 @@ class ChatViewModelTest {
         override suspend fun deleteSession(sessionId: String) {
             sessions.update { list -> list.filterNot { it.id == sessionId } }
             messages.removeAll { it.sessionId == sessionId }
+        }
+        override suspend fun deleteSessionsByTargetLanguage(targetLanguage: String) {
+            val removedIds = sessions.value.filter { it.targetLanguage == targetLanguage }.map { it.id }.toSet()
+            sessions.update { list -> list.filterNot { it.targetLanguage == targetLanguage } }
+            messages.removeAll { it.sessionId in removedIds }
         }
     }
 

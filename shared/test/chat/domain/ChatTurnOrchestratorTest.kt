@@ -83,9 +83,13 @@ class ChatTurnOrchestratorTest {
         val sessions = mutableMapOf<String, ChatSession>()
         val messages = mutableListOf<ChatMessage>()
         override fun observeSessions(): Flow<List<ChatSession>> = MutableStateFlow(sessions.values.toList())
+        override fun observeSessionsByTargetLanguage(targetLanguage: String): Flow<List<ChatSession>> =
+            MutableStateFlow(sessions.values.filter { it.targetLanguage == targetLanguage })
         override fun observeMessages(sessionId: String): Flow<List<ChatMessage>> =
             MutableStateFlow(messages.filter { it.sessionId == sessionId })
         override suspend fun getSession(sessionId: String): ChatSession? = sessions[sessionId]
+        override suspend fun getSessionIdsByTargetLanguage(targetLanguage: String): List<String> =
+            sessions.values.filter { it.targetLanguage == targetLanguage }.map { it.id }
         override suspend fun getMessages(sessionId: String): List<ChatMessage> = messages.filter { it.sessionId == sessionId }
         override suspend fun createSession(session: ChatSession) { sessions[session.id] = session }
         override suspend fun updateSessionTitleAndTimestamp(sessionId: String, title: String, updatedAtEpochMs: Long) {
@@ -96,6 +100,9 @@ class ChatTurnOrchestratorTest {
         }
         override suspend fun insertMessage(message: ChatMessage) { messages += message }
         override suspend fun deleteSession(sessionId: String) { sessions.remove(sessionId) }
+        override suspend fun deleteSessionsByTargetLanguage(targetLanguage: String) {
+            sessions.entries.removeAll { it.value.targetLanguage == targetLanguage }
+        }
     }
 
     private class FakeAudioStorage : ChatAudioStorage {
