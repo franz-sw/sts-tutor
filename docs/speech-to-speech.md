@@ -40,7 +40,7 @@ who is speaking.
 
 ## 2. Architecture — where the logic lives
 
-STSTutor keeps vendor specifics out of the core. The rule (from
+STS Tutor keeps vendor specifics out of the core. The rule (from
 [AGENTS.md](../AGENTS.md)):
 
 > `domain/` and `presentation/` must **never** import xAI/Grok types or wire

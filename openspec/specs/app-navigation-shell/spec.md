@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the top-level Compose Multiplatform navigation shell for STSTutor, built on Navigation 3 with object-based type-safe routes, providing persistent navigation between the three primary app destinations with placeholder screens for initial development.
+Defines the top-level Compose Multiplatform navigation shell for STS Tutor, built on Navigation 3 with object-based type-safe routes, providing persistent navigation between the three primary app destinations with placeholder screens for initial development.
 
 ## Requirements
 

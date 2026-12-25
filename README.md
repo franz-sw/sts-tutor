@@ -1,4 +1,4 @@
-# STSTutor
+# STS Tutor
 
 AI language tutor for Android. Real-time voice conversation practice, calibrated to your CEFR level (A1 to C2), with automatic vocabulary tracking and on-screen correction for minor errors.
 
@@ -33,7 +33,7 @@ No account is required. Voice sessions use your own provider key (see Next steps
 
 ### Next steps after install
 
-1. **Bring your own API key.** STSTutor uses the xAI Grok voice model (`grok-voice-3.0`). Enter your own xAI API key in the app settings. The key is stored encrypted on your device (Android Keystore). No key is bundled with the app.
+1. **Bring your own API key.** STS Tutor uses the xAI Grok voice model (`grok-voice-3.0`). Enter your own xAI API key in the app settings. The key is stored encrypted on your device (Android Keystore). No key is bundled with the app.
 2. **Select your languages.** Set your target language (the language you practice) and your native language (the language used for on-screen corrections).
 3. **Select your CEFR level.** Choose A1 to C2. The tutor calibrates vocabulary and grammar to this level.
 4. **Grant microphone permission.** Allow RECORD_AUDIO when prompted on the first session start. Without it, no session can start.
@@ -56,7 +56,7 @@ Notes:
 | Problem | Action |
 | --- | --- |
 | "API key is missing" | Enter a valid key in Settings, then retry. |
-| "Microphone permission denied" | Allow microphone access in system settings, then retry. If you checked "Do not ask again", enable it from Android Settings > Apps > STSTutor > Permissions. |
+| "Microphone permission denied" | Allow microphone access in system settings, then retry. If you checked "Do not ask again", enable it from Android Settings > Apps > STS Tutor > Permissions. |
 | No audio / no reply | Check internet connection, then retry the session. A dropped connection ends the session; start a new session to reconnect. |
 | App will not install | Re-download the latest APK from Releases and allow unknown-source installs (see Install). |
 

@@ -1,4 +1,4 @@
-# STSTutor — Agent Instructions
+# STS Tutor — Agent Instructions
 
 Canonical project context, architecture, domain rules, and workflow conventions for OpenCode and OpenSpec.
 

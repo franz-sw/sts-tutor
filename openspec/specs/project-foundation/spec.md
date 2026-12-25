@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the Kotlin Multiplatform project layout, JetBrains Kotlin Toolchain build configuration, feature-based folder structure (no separate modules), core shared dependency baseline (including Koin DSL-only DI skeleton and Navigation 3), Android host integration, deferred iOS placeholder, and runnable unit test setup for STSTutor.
+Defines the Kotlin Multiplatform project layout, JetBrains Kotlin Toolchain build configuration, feature-based folder structure (no separate modules), core shared dependency baseline (including Koin DSL-only DI skeleton and Navigation 3), Android host integration, deferred iOS placeholder, and runnable unit test setup for STS Tutor.
 
 ## Requirements
 

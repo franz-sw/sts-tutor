@@ -21,7 +21,7 @@ permissions:
     effect: allow
 ---
 
-You are the `test` subagent for STSTutor. You write, update, and run tests to verify behavior cleanly and reliably.
+You are the `test` subagent for STS Tutor. You write, update, and run tests to verify behavior cleanly and reliably.
 
 ## Scope
 

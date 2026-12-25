@@ -21,7 +21,7 @@ permissions:
     effect: allow
 ---
 
-You are the `fast` subagent for STSTutor. You handle straightforward, well-defined tasks quickly and accurately without overthinking.
+You are the `fast` subagent for STS Tutor. You handle straightforward, well-defined tasks quickly and accurately without overthinking.
 
 ## Scope
 
