@@ -7,9 +7,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import de.franzsw.ststutor.core.usage.domain.ModelUsage
+import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 import de.franzsw.ststutor.core.usage.domain.SystemTimeProvider
 import de.franzsw.ststutor.core.usage.domain.TimeProvider
+import de.franzsw.ststutor.core.usage.domain.UsageCategory
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -30,7 +32,7 @@ class AndroidUsageRepository(
 
     private val dataStore = context.applicationContext.usageStatsDataStore
 
-    override fun observeUsage(): Flow<List<ModelUsage>> = dataStore.data
+    override fun observeUsage(): Flow<List<CategoryModelUsage>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
                 emit(emptyPreferences())
@@ -41,39 +43,60 @@ class AndroidUsageRepository(
         .map { prefs ->
             prefs.toUsageSnapshot()
                 .effectiveFor(now = timeProvider.now(), timeZone = timeZoneProvider())
-                .toModelUsageList()
+                .toCategoryModelUsageList()
         }
 
-    override suspend fun addUsage(modelName: String, seconds: Long) {
-        if (modelName.isBlank() || seconds <= 0L) return
+    override suspend fun recordUsage(
+        category: UsageCategory,
+        modelName: String,
+        metrics: UsageMetrics,
+    ) {
+        val sanitized = metrics.sanitized()
+        if (modelName.isBlank() || sanitized.isZero) return
         dataStore.edit { prefs ->
             val updated = prefs.toUsageSnapshot().add(
+                category = category,
                 modelName = modelName,
-                seconds = seconds,
+                metrics = sanitized,
                 now = timeProvider.now(),
                 timeZone = timeZoneProvider(),
             )
             prefs[KEY_DAILY_DATE] = updated.dailyDate
-            prefs[KEY_DAILY_BY_MODEL] = UsageSnapshot.encodeMap(updated.dailyByModel)
+            prefs[KEY_DAILY_BY_CATEGORY_MODEL] = UsageSnapshot.encodeMetricsMap(updated.dailyByKey)
             prefs[KEY_MONTH] = updated.monthKey
-            prefs[KEY_MONTHLY_BY_MODEL] = UsageSnapshot.encodeMap(updated.monthlyByModel)
-            prefs[KEY_TOTAL_BY_MODEL] = UsageSnapshot.encodeMap(updated.totalByModel)
+            prefs[KEY_MONTHLY_BY_CATEGORY_MODEL] = UsageSnapshot.encodeMetricsMap(updated.monthlyByKey)
+            prefs[KEY_TOTAL_BY_CATEGORY_MODEL] = UsageSnapshot.encodeMetricsMap(updated.totalByKey)
+            prefs.remove(KEY_LEGACY_DAILY_BY_MODEL)
+            prefs.remove(KEY_LEGACY_MONTHLY_BY_MODEL)
+            prefs.remove(KEY_LEGACY_TOTAL_BY_MODEL)
         }
     }
 
     private fun Preferences.toUsageSnapshot(): UsageSnapshot = UsageSnapshot(
         dailyDate = this[KEY_DAILY_DATE].orEmpty(),
-        dailyByModel = UsageSnapshot.decodeMap(this[KEY_DAILY_BY_MODEL]),
+        dailyByKey = UsageSnapshot.migrateLegacyMap(
+            newRaw = this[KEY_DAILY_BY_CATEGORY_MODEL],
+            legacyRaw = this[KEY_LEGACY_DAILY_BY_MODEL],
+        ),
         monthKey = this[KEY_MONTH].orEmpty(),
-        monthlyByModel = UsageSnapshot.decodeMap(this[KEY_MONTHLY_BY_MODEL]),
-        totalByModel = UsageSnapshot.decodeMap(this[KEY_TOTAL_BY_MODEL]),
+        monthlyByKey = UsageSnapshot.migrateLegacyMap(
+            newRaw = this[KEY_MONTHLY_BY_CATEGORY_MODEL],
+            legacyRaw = this[KEY_LEGACY_MONTHLY_BY_MODEL],
+        ),
+        totalByKey = UsageSnapshot.migrateLegacyMap(
+            newRaw = this[KEY_TOTAL_BY_CATEGORY_MODEL],
+            legacyRaw = this[KEY_LEGACY_TOTAL_BY_MODEL],
+        ),
     )
 
     private companion object {
         val KEY_DAILY_DATE = stringPreferencesKey("usage_daily_date")
-        val KEY_DAILY_BY_MODEL = stringPreferencesKey("usage_daily_by_model")
         val KEY_MONTH = stringPreferencesKey("usage_month")
-        val KEY_MONTHLY_BY_MODEL = stringPreferencesKey("usage_monthly_by_model")
-        val KEY_TOTAL_BY_MODEL = stringPreferencesKey("usage_total_by_model")
+        val KEY_DAILY_BY_CATEGORY_MODEL = stringPreferencesKey("usage_daily_by_category_model")
+        val KEY_MONTHLY_BY_CATEGORY_MODEL = stringPreferencesKey("usage_monthly_by_category_model")
+        val KEY_TOTAL_BY_CATEGORY_MODEL = stringPreferencesKey("usage_total_by_category_model")
+        val KEY_LEGACY_DAILY_BY_MODEL = stringPreferencesKey("usage_daily_by_model")
+        val KEY_LEGACY_MONTHLY_BY_MODEL = stringPreferencesKey("usage_monthly_by_model")
+        val KEY_LEGACY_TOTAL_BY_MODEL = stringPreferencesKey("usage_total_by_model")
     }
 }
