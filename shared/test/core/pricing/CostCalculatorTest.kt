@@ -51,7 +51,7 @@ class CostCalculatorTest {
             modelId = "grok-voice-3.0",
             metrics = UsageMetrics(seconds = 90L),
         )
-        assertEquals(0.075, grokVoiceCost!!, 1e-9)
+        assertEquals(0.12, grokVoiceCost!!, 1e-9)
 
         val gptRealtimeCost = CostCalculator.calculateCostUsd(
             modelId = "gpt-realtime-2.1",
@@ -62,14 +62,14 @@ class CostCalculatorTest {
                 audioOutputTokens = 50_000L,
             ),
         )
-        // 0.4 + 0.8 + 3.2 + 3.2 = 7.6
-        assertEquals(7.6, gptRealtimeCost!!, 1e-9)
+        // 0.4 + 1.2 + 3.2 + 3.2 = 8.0
+        assertEquals(8.0, gptRealtimeCost!!, 1e-9)
 
         val ttsCost = CostCalculator.calculateCostUsd(
             modelId = "elevenlabs/eleven-flash-v2.5",
             metrics = UsageMetrics(characters = 2_000L),
         )
-        assertEquals(0.03, ttsCost!!, 1e-9)
+        assertEquals(0.08, ttsCost!!, 1e-9)
     }
 
     @Test
@@ -88,6 +88,6 @@ class CostCalculatorTest {
             metrics = UsageMetrics(seconds = 60L),
             reportedCostUsd = Double.NaN,
         )
-        assertEquals(0.05, cost!!, 1e-9)
+        assertEquals(0.08, cost!!, 1e-9)
     }
 }
