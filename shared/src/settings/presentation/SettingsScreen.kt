@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +65,7 @@ fun SettingsRoot(
     onOpenStats: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -87,6 +89,11 @@ fun SettingsRoot(
             icon = null,
             description = "Stats",
             onClick = { onOpenStats() },
+        )
+        DefaultClickableItem(
+            icon = null,
+            description = "Check for Updates",
+            onClick = { uriHandler.openUri("https://github.com/franz-sw/sts-tutor/releases") },
             hasDivider = false,
         )
     }
