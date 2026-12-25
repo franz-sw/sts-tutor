@@ -169,7 +169,8 @@ Full details: [docs/speech-to-speech.md](./docs/speech-to-speech.md), [AGENTS.md
 
 ### Release process
 
-- Version and build numbers live in `androidApp/module.yaml` (`versionCode`, `versionName`).
+- Version and build numbers live in `androidApp/module.yaml` (`versionCode` increments every release; `versionName` is full SemVer `X.Y.Z` without the `v`, e.g. `0.6.0`).
+- GitHub release tags are `v`-prefixed SemVer tags (e.g. `v0.6.0`); legacy tags `0.1`–`0.5` were not renamed.
 - APKs are published as release assets on the Releases page. Users install from there (see Part 1 — User).
 - Signing is configured via `androidApp/keystore.properties` and `androidApp/module.yaml` (`signing: enabled`). Never commit real keys or credentials.
 

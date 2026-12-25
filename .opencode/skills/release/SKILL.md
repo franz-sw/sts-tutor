@@ -19,8 +19,10 @@ End-to-end release workflow for STS Tutor. It has public side effects (push, tag
 
 ## 1. Determine the next version
 
-- If a version was passed as an argument, use it. Otherwise propose a minor bump of the latest tag (`0.4` → `0.5`) and confirm with the user.
-- `versionCode` = previous + 1, `versionName` = the new version.
+Versioning is full SemVer `X.Y.Z` (e.g. `0.6.0`). The Android `versionName` is `X.Y.Z` without the `v`; the Git tag and GitHub release tag are `vX.Y.Z` (e.g. `v0.6.0`). Legacy releases `0.1`–`0.5` predate this scheme and are not renamed.
+
+- If a version was passed as an argument, use it (with or without `v`; normalize to `X.Y.Z`). Otherwise propose a minor bump of the latest release (`v0.5.0` → `v0.6.0`) and confirm with the user. Use a patch bump for fixes only and a major bump for breaking changes.
+- `versionCode` = previous + 1, `versionName` = the new `X.Y.Z` (no `v`), tag = `v<versionName>`.
 - If `androidApp/module.yaml` already contains an uncommitted bump matching that version, reuse it; otherwise edit `versionCode`/`versionName` in `androidApp/module.yaml` and commit that file only.
 
 ## 2. Commit and push the bump
@@ -33,16 +35,16 @@ git commit -m "chore: bump app version to <version>"
 git push origin master
 ```
 
-The release tag must point at a commit that already contains the bump, so pushing first is required.
+The release tag (`v<versionName>`) must point at a commit that already contains the bump, so pushing first is required.
 
 ## 3. Draft the release
 
-1. Summarize changes since the previous tag: `git log <prevTag>..HEAD --oneline` plus `--stat` as needed. Group user-facing changes under **Highlights**, non-user-facing or cosmetic ones under **Fixes & polish**, and end with the full-changelog link `https://github.com/franz-sw/sts-tutor/compare/<prevTag>...<version>`.
+1. Summarize changes since the previous tag: `git log <prevTag>..HEAD --oneline` plus `--stat` as needed. Group user-facing changes under **Highlights**, non-user-facing or cosmetic ones under **Fixes & polish**, and end with the full-changelog link `https://github.com/franz-sw/sts-tutor/compare/<prevTag>...v<version>`.
 2. Write the notes to a temp file (use the environment's pre-approved temp dir) including a `> Draft release — the APK will be attached before publishing.` banner, and show them to the user.
-3. Create the draft (title matches the tag, as in previous releases):
+3. Create the draft (tag is `v<version>`; title matches the tag):
 
 ```sh
-gh release create <version> --draft --title "<version>" --target master --notes-file <temp-notes-file>
+gh release create v<version> --draft --title "v<version>" --target master --notes-file <temp-notes-file>
 ```
 
 ## 4. Gate: build, upload, publish only on request
@@ -66,13 +68,13 @@ Copy-Item build\tasks\_androidApp_buildAndroidRelease\gradle-project-release.apk
 4. Upload, remove the draft banner from the notes, then publish:
 
 ```sh
-gh release upload <version> build\tasks\_androidApp_buildAndroidRelease\sts-tutor-<version>.apk
-gh release edit <version> --notes-file <temp-notes-file>
-gh release edit <version> --draft=false
+gh release upload v<version> build\tasks\_androidApp_buildAndroidRelease\sts-tutor-<version>.apk
+gh release edit v<version> --notes-file <temp-notes-file>
+gh release edit v<version> --draft=false
 ```
 
 ## 5. Verify
 
 - `gh release list` shows the version as newest (no longer `Draft` after publishing).
-- `gh release view <version> --json tagName,isDraft,assets` shows the tag, `isDraft=false`, and the `sts-tutor-<version>.apk` asset.
-- `git ls-remote origin refs/tags/<version>` resolves to the bump commit from step 2.
+- `gh release view v<version> --json tagName,isDraft,assets` shows the tag, `isDraft=false`, and the `sts-tutor-<version>.apk` asset.
+- `git ls-remote origin refs/tags/v<version>` resolves to the bump commit from step 2.
