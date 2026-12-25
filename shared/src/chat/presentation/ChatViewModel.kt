@@ -12,6 +12,8 @@ import de.franzsw.ststutor.chat.domain.ChatSession
 import de.franzsw.ststutor.chat.domain.ChatSessionRepository
 import de.franzsw.ststutor.chat.domain.ChatTurnOrchestrator
 import de.franzsw.ststutor.chat.domain.ChatTurnStage
+import de.franzsw.ststutor.chat.domain.ChatUsagePort
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ class ChatViewModel(
     private val audioRecorder: ChatAudioRecorder,
     private val audioPlayer: ChatAudioPlayer,
     private val audioStorage: ChatAudioStorage,
+    private val usagePort: ChatUsagePort? = null,
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
 
@@ -71,6 +74,16 @@ class ChatViewModel(
             audioPlayer.playbackState.collect { playback ->
                 _uiState.update { current ->
                     current.copy(playbackState = playback)
+                }
+            }
+        }
+
+        usagePort?.let { port ->
+            viewModelScope.launch {
+                port.observeDailyUsage().collect { daily ->
+                    _uiState.update { current ->
+                        current.copy(dailyUsage = daily)
+                    }
                 }
             }
         }
@@ -173,6 +186,7 @@ class ChatViewModel(
                     isKeyboardInputVisible = false,
                     textDraft = "",
                     errorMessage = null,
+                    sessionUsage = UsageMetrics(),
                 )
             }
         }
@@ -191,6 +205,7 @@ class ChatViewModel(
                     isKeyboardInputVisible = false,
                     textDraft = "",
                     errorMessage = null,
+                    sessionUsage = UsageMetrics(),
                 )
             }
         }
@@ -326,7 +341,13 @@ class ChatViewModel(
 
             result.onSuccess { agentMessage ->
                 _uiState.update { current ->
-                    current.copy(messages = current.messages + agentMessage)
+                    val turnUsage = agentMessage.turnUsage
+                    val added = listOfNotNull(turnUsage?.stt, turnUsage?.agent, turnUsage?.tts)
+                        .fold(UsageMetrics()) { acc, m -> acc + m }
+                    current.copy(
+                        messages = current.messages + agentMessage,
+                        sessionUsage = current.sessionUsage + added,
+                    )
                 }
                 if (settings.autoPlayReplies && !agentMessage.audioPath.isNullOrBlank()) {
                     audioPlayer.play(agentMessage.id, agentMessage.audioPath)
@@ -397,7 +418,13 @@ class ChatViewModel(
 
             result.onSuccess { agentMessage ->
                 _uiState.update { current ->
-                    current.copy(messages = current.messages + agentMessage)
+                    val turnUsage = agentMessage.turnUsage
+                    val added = listOfNotNull(turnUsage?.stt, turnUsage?.agent, turnUsage?.tts)
+                        .fold(UsageMetrics()) { acc, m -> acc + m }
+                    current.copy(
+                        messages = current.messages + agentMessage,
+                        sessionUsage = current.sessionUsage + added,
+                    )
                 }
                 if (settings.autoPlayReplies && !agentMessage.audioPath.isNullOrBlank()) {
                     audioPlayer.play(agentMessage.id, agentMessage.audioPath)

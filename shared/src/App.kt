@@ -1,5 +1,7 @@
 package de.franzsw.ststutor
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -7,6 +9,10 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Dataset
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.ChatBubble
+import androidx.compose.material.icons.outlined.Dataset
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,15 +48,36 @@ import org.jetbrains.compose.reload.DevelopmentEntryPoint
 private data class TopLevelDestination(
     val route: AppRoute,
     val label: String,
-    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
 )
 
 private val topLevelDestinations = listOf(
-    TopLevelDestination(route = LiveTutorRoute, label = "Live", icon = Icons.Filled.GraphicEq),
-    TopLevelDestination(route = ChatRoute, label = "Chat", icon = Icons.Filled.ChatBubble),
+    TopLevelDestination(
+        route = LiveTutorRoute,
+        label = "Live",
+        selectedIcon = Icons.Filled.GraphicEq,
+        unselectedIcon = Icons.Outlined.GraphicEq,
+    ),
+    TopLevelDestination(
+        route = ChatRoute,
+        label = "Chat",
+        selectedIcon = Icons.Filled.ChatBubble,
+        unselectedIcon = Icons.Outlined.ChatBubble,
+    ),
     // No Icons.Filled.Database in material-icons-extended; Dataset is the database-cylinder analog.
-    TopLevelDestination(route = VocabularyRoute, label = "Data", icon = Icons.Filled.Dataset),
-    TopLevelDestination(route = SettingsRoute, label = "Settings", icon = Icons.Filled.Settings),
+    TopLevelDestination(
+        route = VocabularyRoute,
+        label = "Data",
+        selectedIcon = Icons.Filled.Dataset,
+        unselectedIcon = Icons.Outlined.Dataset,
+    ),
+    TopLevelDestination(
+        route = SettingsRoute,
+        label = "Settings",
+        selectedIcon = Icons.Filled.Settings,
+        unselectedIcon = Icons.Outlined.Settings,
+    ),
 )
 
 @Composable
@@ -76,10 +103,20 @@ fun App() {
                             selected = isSelected,
                             onClick = { selectTopLevelRoute(backStack, destination.route) },
                             icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = destination.label,
-                                )
+                                Crossfade(
+                                    targetState = isSelected,
+                                    animationSpec = tween(durationMillis = 200),
+                                    label = "TabIcon",
+                                ) { selected ->
+                                    Icon(
+                                        imageVector = if (selected) {
+                                            destination.selectedIcon
+                                        } else {
+                                            destination.unselectedIcon
+                                        },
+                                        contentDescription = destination.label,
+                                    )
+                                }
                             },
                             label = { Text(destination.label) },
                         )

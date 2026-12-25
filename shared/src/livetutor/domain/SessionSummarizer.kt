@@ -1,8 +1,11 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
+
 data class SessionSummaryContent(
     val topic: String,
     val summary: String,
+    val usage: UsageMetrics? = null,
 )
 
 interface SessionSummarizer {

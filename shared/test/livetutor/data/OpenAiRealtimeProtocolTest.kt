@@ -197,4 +197,38 @@ class OpenAiRealtimeProtocolTest {
         assertEquals(TranscriptRole.ASSISTANT, assistantAliasTranscript.role)
         assertEquals("¿Qué tal?", assistantAliasTranscript.transcript)
     }
+
+    @Test
+    fun parsesResponseDoneUsageAndIgnoresMissingUsage() {
+        val withUsage = assertIs<OpenAiServerEvent.ResponseDone>(
+            parseOpenAiServerEvent(
+                """
+                {
+                  "type": "response.done",
+                  "response": {
+                    "id": "resp_1",
+                    "usage": {
+                      "input_tokens": 200,
+                      "output_tokens": 150,
+                      "input_token_details": {"text_tokens": 50, "audio_tokens": 150},
+                      "output_token_details": {"text_tokens": 40, "audio_tokens": 110},
+                      "cost": 0.0042
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+        val usage = withUsage.usage!!
+        assertEquals(50L, usage.inputTokens)
+        assertEquals(40L, usage.outputTokens)
+        assertEquals(150L, usage.audioInputTokens)
+        assertEquals(110L, usage.audioOutputTokens)
+        assertEquals(0.0042, usage.costUsd!!, 1e-9)
+
+        val withoutUsage = assertIs<OpenAiServerEvent.ResponseDone>(
+            parseOpenAiServerEvent("""{"type":"response.done","response":{"id":"resp_2"}}"""),
+        )
+        kotlin.test.assertNull(withoutUsage.usage)
+    }
 }

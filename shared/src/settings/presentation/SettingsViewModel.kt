@@ -2,16 +2,28 @@ package de.franzsw.ststutor.settings.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.franzsw.ststutor.core.pricing.ModelPricing
+import de.franzsw.ststutor.core.presentation.design_system.format.formatCompactCount
+import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
+import de.franzsw.ststutor.core.presentation.design_system.format.formatUsdCost
+import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
+import de.franzsw.ststutor.core.usage.domain.UsageCategory
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.settings.domain.AppSettings
+import de.franzsw.ststutor.settings.domain.CustomModel
 import de.franzsw.ststutor.settings.domain.LanguagePresets
+import de.franzsw.ststutor.settings.domain.ModelRole
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
+import de.franzsw.ststutor.settings.domain.ProviderModelOption
 import de.franzsw.ststutor.settings.domain.SettingsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,12 +40,17 @@ class SettingsViewModel(
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    private var modelSearchJob: Job? = null
+
     init {
         viewModelScope.launch {
-            settingsRepository.settingsState.collect { domainState ->
+            combine(settingsRepository.settingsState, settingsRepository.customModels) { domainState, customModels ->
+                domainState to customModels
+            }.collect { (domainState, customModels) ->
                 val settings = domainState.settings
                 val providers = providerCatalog.availableProviders()
                 val knownProviderIds = providers.map { it.id }
+                val providerFellBack = providers.isNotEmpty() && settings.providerId !in knownProviderIds
                 val effectiveProviderId = when {
                     providers.isEmpty() -> settings.providerId
                     settings.providerId in knownProviderIds -> settings.providerId
@@ -42,38 +59,59 @@ class SettingsViewModel(
                 val models = if (providers.isEmpty()) {
                     emptyList()
                 } else {
-                    providerCatalog.modelsForProvider(effectiveProviderId)
+                    mergeCustomModels(
+                        builtIn = providerCatalog.modelsForProvider(effectiveProviderId),
+                        customModels = customModels,
+                        providerId = effectiveProviderId,
+                        role = ModelRole.VOICE,
+                    )
                 }
-                val knownModelIds = models.map { it.id }
                 val defaultModel = providerCatalog.defaultModelNameForProvider(effectiveProviderId)
                 val effectiveModelName = when {
-                    models.isEmpty() -> settings.modelName
-                    settings.modelName in knownModelIds -> settings.modelName
+                    providerFellBack -> defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
+                    settings.modelName.isNotBlank() -> settings.modelName
                     else -> defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
                 }
                 val summarizationModels = if (providers.isEmpty()) {
                     emptyList()
                 } else {
-                    providerCatalog.summarizationModelsForProvider(effectiveProviderId)
+                    mergeCustomModels(
+                        builtIn = providerCatalog.summarizationModelsForProvider(effectiveProviderId),
+                        customModels = customModels,
+                        providerId = effectiveProviderId,
+                        role = ModelRole.SUMMARIZATION,
+                    )
                 }
-                val knownSummarizationModelIds = summarizationModels.map { it.id }
                 val defaultSummarizationModel =
                     providerCatalog.defaultSummarizationModelNameForProvider(effectiveProviderId)
                 val effectiveSummarizationModelName = when {
-                    summarizationModels.isEmpty() -> settings.summarizationModelName
-                    settings.summarizationModelName in knownSummarizationModelIds -> settings.summarizationModelName
+                    providerFellBack -> defaultSummarizationModel
+                        ?: summarizationModels.firstOrNull()?.id
+                        ?: settings.summarizationModelName
+                    settings.summarizationModelName.isNotBlank() -> settings.summarizationModelName
                     else -> defaultSummarizationModel
                         ?: summarizationModels.firstOrNull()?.id
                         ?: settings.summarizationModelName
                 }
-                val fellBack = providers.isNotEmpty() &&
-                    (effectiveProviderId != settings.providerId || effectiveModelName != settings.modelName)
+                val fellBack = providerFellBack
 
                 val chatSttProviders = providerCatalog.availableChatSttProviders()
-                val chatSttModels = providerCatalog.chatSttModelsForProvider(settings.chatSttProviderId)
+                val chatSttModels = mergeCustomModels(
+                    builtIn = providerCatalog.chatSttModelsForProvider(settings.chatSttProviderId),
+                    customModels = customModels,
+                    providerId = settings.chatSttProviderId,
+                    role = ModelRole.CHAT_STT,
+                )
                 val chatTtsProviders = providerCatalog.availableChatTtsProviders()
-                val chatTtsModels = providerCatalog.chatTtsModelsForProvider(settings.chatTtsProviderId)
+                val chatTtsModels = mergeCustomModels(
+                    builtIn = providerCatalog.chatTtsModelsForProvider(settings.chatTtsProviderId),
+                    customModels = customModels,
+                    providerId = settings.chatTtsProviderId,
+                    role = ModelRole.CHAT_TTS,
+                )
                 val chatAgentProviders = providerCatalog.availableChatAgentProviders()
+                val chatAgentProviderFellBack =
+                    chatAgentProviders.isNotEmpty() && settings.chatAgentProviderId !in chatAgentProviders.map { it.id }
                 val effectiveChatAgentProviderId = when {
                     chatAgentProviders.isEmpty() -> settings.chatAgentProviderId
                     settings.chatAgentProviderId in chatAgentProviders.map { it.id } -> settings.chatAgentProviderId
@@ -82,13 +120,20 @@ class SettingsViewModel(
                 val chatAgentModels = if (chatAgentProviders.isEmpty()) {
                     emptyList()
                 } else {
-                    providerCatalog.chatAgentModelsForProvider(effectiveChatAgentProviderId)
+                    mergeCustomModels(
+                        builtIn = providerCatalog.chatAgentModelsForProvider(effectiveChatAgentProviderId),
+                        customModels = customModels,
+                        providerId = effectiveChatAgentProviderId,
+                        role = ModelRole.CHAT_AGENT,
+                    )
                 }
                 val defaultChatAgentModel =
                     providerCatalog.defaultChatAgentModelNameForProvider(effectiveChatAgentProviderId)
                 val effectiveChatAgentModelName = when {
-                    chatAgentModels.isEmpty() -> settings.chatAgentModelName
-                    settings.chatAgentModelName in chatAgentModels.map { it.id } -> settings.chatAgentModelName
+                    chatAgentProviderFellBack -> defaultChatAgentModel
+                        ?: chatAgentModels.firstOrNull()?.id
+                        ?: settings.chatAgentModelName
+                    settings.chatAgentModelName.isNotBlank() -> settings.chatAgentModelName
                     else -> defaultChatAgentModel
                         ?: chatAgentModels.firstOrNull()?.id
                         ?: settings.chatAgentModelName
@@ -179,6 +224,7 @@ class SettingsViewModel(
                         } else {
                             current.statusMessage
                         },
+                        customModels = customModels,
                         isLoading = false,
                     )
                 }
@@ -189,7 +235,10 @@ class SettingsViewModel(
             viewModelScope.launch {
                 repo.observeUsage().collect { usage ->
                     _uiState.update { current ->
-                        current.copy(usageByModel = usage)
+                        current.copy(
+                            usageByModel = usage,
+                            statsProjection = projectStats(usage),
+                        )
                     }
                 }
             }
@@ -423,11 +472,12 @@ class SettingsViewModel(
             }
 
             SettingsAction.OpenModelPicker -> {
-                _uiState.update { it.copy(showModelPicker = true) }
+                openModelPicker(ModelRole.VOICE)
             }
 
             SettingsAction.DismissModelPicker -> {
-                _uiState.update { it.copy(showModelPicker = false) }
+                modelSearchJob?.cancel()
+                _uiState.update { it.copy(showModelPicker = false, modelSearchQuery = "", modelSearchResults = emptyList(), isSearchingModels = false) }
             }
 
             is SettingsAction.SelectModel -> {
@@ -442,24 +492,14 @@ class SettingsViewModel(
                     }
                     return
                 }
-                val currentProvider = _uiState.value.providerId
-                val supported = providerCatalog.modelsForProvider(currentProvider)
-                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
-                    _uiState.update {
-                        it.copy(
-                            showModelPicker = false,
-                            validationError = "Selected model is not supported by the current provider.",
-                            statusMessage = null,
-                        )
-                    }
-                    return
-                }
                 viewModelScope.launch {
                     settingsRepository.updateModelName(selected)
                     _uiState.update {
                         it.copy(
                             modelName = selected,
                             showModelPicker = false,
+                            modelSearchQuery = "",
+                            modelSearchResults = emptyList(),
                             validationError = null,
                             statusMessage = "Model name saved.",
                         )
@@ -468,11 +508,12 @@ class SettingsViewModel(
             }
 
             SettingsAction.OpenSummarizationModelPicker -> {
-                _uiState.update { it.copy(showSummarizationModelPicker = true) }
+                openModelPicker(ModelRole.SUMMARIZATION)
             }
 
             SettingsAction.DismissSummarizationModelPicker -> {
-                _uiState.update { it.copy(showSummarizationModelPicker = false) }
+                modelSearchJob?.cancel()
+                _uiState.update { it.copy(showSummarizationModelPicker = false, modelSearchQuery = "", modelSearchResults = emptyList(), isSearchingModels = false) }
             }
 
             is SettingsAction.SelectSummarizationModel -> {
@@ -487,24 +528,14 @@ class SettingsViewModel(
                     }
                     return
                 }
-                val currentProvider = _uiState.value.providerId
-                val supported = providerCatalog.summarizationModelsForProvider(currentProvider)
-                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
-                    _uiState.update {
-                        it.copy(
-                            showSummarizationModelPicker = false,
-                            validationError = "Selected summarization model is not supported by the current provider.",
-                            statusMessage = null,
-                        )
-                    }
-                    return
-                }
                 viewModelScope.launch {
                     settingsRepository.updateSummarizationModelName(selected)
                     _uiState.update {
                         it.copy(
                             summarizationModelName = selected,
                             showSummarizationModelPicker = false,
+                            modelSearchQuery = "",
+                            modelSearchResults = emptyList(),
                             validationError = null,
                             statusMessage = "Summarization model saved.",
                         )
@@ -622,11 +653,12 @@ class SettingsViewModel(
             }
 
             SettingsAction.OpenChatSttModelPicker -> {
-                _uiState.update { it.copy(showChatSttModelPicker = true) }
+                openModelPicker(ModelRole.CHAT_STT)
             }
 
             SettingsAction.DismissChatSttModelPicker -> {
-                _uiState.update { it.copy(showChatSttModelPicker = false) }
+                modelSearchJob?.cancel()
+                _uiState.update { it.copy(showChatSttModelPicker = false, modelSearchQuery = "", modelSearchResults = emptyList(), isSearchingModels = false) }
             }
 
             is SettingsAction.SelectChatSttModel -> {
@@ -641,23 +673,14 @@ class SettingsViewModel(
                     }
                     return
                 }
-                val supported = providerCatalog.chatSttModelsForProvider(_uiState.value.chatSttProviderId)
-                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
-                    _uiState.update {
-                        it.copy(
-                            showChatSttModelPicker = false,
-                            validationError = "Selected Chat STT model is not supported.",
-                            statusMessage = null,
-                        )
-                    }
-                    return
-                }
                 viewModelScope.launch {
                     settingsRepository.updateChatSttModelName(selected)
                     _uiState.update {
                         it.copy(
                             chatSttModelName = selected,
                             showChatSttModelPicker = false,
+                            modelSearchQuery = "",
+                            modelSearchResults = emptyList(),
                             validationError = null,
                             statusMessage = "Chat STT model saved.",
                         )
@@ -666,11 +689,12 @@ class SettingsViewModel(
             }
 
             SettingsAction.OpenChatTtsModelPicker -> {
-                _uiState.update { it.copy(showChatTtsModelPicker = true) }
+                openModelPicker(ModelRole.CHAT_TTS)
             }
 
             SettingsAction.DismissChatTtsModelPicker -> {
-                _uiState.update { it.copy(showChatTtsModelPicker = false) }
+                modelSearchJob?.cancel()
+                _uiState.update { it.copy(showChatTtsModelPicker = false, modelSearchQuery = "", modelSearchResults = emptyList(), isSearchingModels = false) }
             }
 
             is SettingsAction.SelectChatTtsModel -> {
@@ -685,23 +709,14 @@ class SettingsViewModel(
                     }
                     return
                 }
-                val supported = providerCatalog.chatTtsModelsForProvider(_uiState.value.chatTtsProviderId)
-                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
-                    _uiState.update {
-                        it.copy(
-                            showChatTtsModelPicker = false,
-                            validationError = "Selected Chat TTS model is not supported.",
-                            statusMessage = null,
-                        )
-                    }
-                    return
-                }
                 viewModelScope.launch {
                     settingsRepository.updateChatTtsModelName(selected)
                     _uiState.update {
                         it.copy(
                             chatTtsModelName = selected,
                             showChatTtsModelPicker = false,
+                            modelSearchQuery = "",
+                            modelSearchResults = emptyList(),
                             validationError = null,
                             statusMessage = "Chat TTS model saved.",
                         )
@@ -808,11 +823,12 @@ class SettingsViewModel(
             }
 
             SettingsAction.OpenChatAgentModelPicker -> {
-                _uiState.update { it.copy(showChatAgentModelPicker = true) }
+                openModelPicker(ModelRole.CHAT_AGENT)
             }
 
             SettingsAction.DismissChatAgentModelPicker -> {
-                _uiState.update { it.copy(showChatAgentModelPicker = false) }
+                modelSearchJob?.cancel()
+                _uiState.update { it.copy(showChatAgentModelPicker = false, modelSearchQuery = "", modelSearchResults = emptyList(), isSearchingModels = false) }
             }
 
             is SettingsAction.SelectChatAgentModel -> {
@@ -827,23 +843,14 @@ class SettingsViewModel(
                     }
                     return
                 }
-                val supported = providerCatalog.chatAgentModelsForProvider(_uiState.value.chatAgentProviderId)
-                if (supported.isNotEmpty() && selected !in supported.map { it.id }) {
-                    _uiState.update {
-                        it.copy(
-                            showChatAgentModelPicker = false,
-                            validationError = "Selected Chat Agent model is not supported.",
-                            statusMessage = null,
-                        )
-                    }
-                    return
-                }
                 viewModelScope.launch {
                     settingsRepository.updateChatAgentModelName(selected)
                     _uiState.update {
                         it.copy(
                             chatAgentModelName = selected,
                             showChatAgentModelPicker = false,
+                            modelSearchQuery = "",
+                            modelSearchResults = emptyList(),
                             validationError = null,
                             statusMessage = "Chat Agent model saved.",
                         )
@@ -1047,7 +1054,274 @@ class SettingsViewModel(
 
             SettingsAction.ClearSummarizationSystemPrompt ->
                 commitSummarizationSystemPrompt(promptOverride = "")
+
+            is SettingsAction.UpdateModelSearchQuery -> {
+                _uiState.update { it.copy(modelSearchQuery = action.query) }
+                runModelSearch(role = action.role, query = action.query)
+            }
+
+            is SettingsAction.OpenAddCustomModelDialog -> {
+                _uiState.update {
+                    it.copy(
+                        customModelDialogRole = action.role,
+                        customModelIdDraft = "",
+                        customModelNameDraft = "",
+                        customModelInputRateDraft = "",
+                        customModelOutputRateDraft = "",
+                        customModelPerMinuteRateDraft = "",
+                        customModelPer1KCharsRateDraft = "",
+                        validationError = null,
+                    )
+                }
+            }
+
+            SettingsAction.DismissAddCustomModelDialog -> {
+                _uiState.update { it.copy(customModelDialogRole = null) }
+            }
+
+            is SettingsAction.UpdateCustomModelIdDraft -> {
+                _uiState.update { it.copy(customModelIdDraft = action.value, validationError = null) }
+            }
+
+            is SettingsAction.UpdateCustomModelNameDraft -> {
+                _uiState.update { it.copy(customModelNameDraft = action.value) }
+            }
+
+            is SettingsAction.UpdateCustomModelInputRateDraft -> {
+                _uiState.update { it.copy(customModelInputRateDraft = action.value) }
+            }
+
+            is SettingsAction.UpdateCustomModelOutputRateDraft -> {
+                _uiState.update { it.copy(customModelOutputRateDraft = action.value) }
+            }
+
+            is SettingsAction.UpdateCustomModelPerMinuteRateDraft -> {
+                _uiState.update { it.copy(customModelPerMinuteRateDraft = action.value) }
+            }
+
+            is SettingsAction.UpdateCustomModelPer1KCharsRateDraft -> {
+                _uiState.update { it.copy(customModelPer1KCharsRateDraft = action.value) }
+            }
+
+            SettingsAction.SaveCustomModel -> {
+                val state = _uiState.value
+                val role = state.customModelDialogRole ?: return
+                val id = state.customModelIdDraft.trim()
+                if (id.isEmpty()) {
+                    _uiState.update { it.copy(validationError = "Custom model ID cannot be blank.") }
+                    return
+                }
+                val providerId = providerIdForRole(state, role)
+                val pricing = ModelPricing(
+                    inputUsdPer1M = parseOptionalRate(state.customModelInputRateDraft),
+                    outputUsdPer1M = parseOptionalRate(state.customModelOutputRateDraft),
+                    perMinuteUsd = parseOptionalRate(state.customModelPerMinuteRateDraft),
+                    per1KCharsUsd = parseOptionalRate(state.customModelPer1KCharsRateDraft),
+                ).takeIf { it.hasAnyRate }
+                val customModel = CustomModel(
+                    id = id,
+                    displayName = state.customModelNameDraft.trim().ifEmpty { id },
+                    providerId = providerId,
+                    role = role,
+                    pricing = pricing,
+                )
+                viewModelScope.launch {
+                    settingsRepository.saveCustomModel(customModel)
+                    when (role) {
+                        ModelRole.VOICE -> settingsRepository.updateModelName(id)
+                        ModelRole.SUMMARIZATION -> settingsRepository.updateSummarizationModelName(id)
+                        ModelRole.CHAT_STT -> settingsRepository.updateChatSttModelName(id)
+                        ModelRole.CHAT_TTS -> settingsRepository.updateChatTtsModelName(id)
+                        ModelRole.CHAT_AGENT -> settingsRepository.updateChatAgentModelName(id)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            customModelDialogRole = null,
+                            showModelPicker = false,
+                            showSummarizationModelPicker = false,
+                            showChatSttModelPicker = false,
+                            showChatTtsModelPicker = false,
+                            showChatAgentModelPicker = false,
+                            modelSearchQuery = "",
+                            modelSearchResults = emptyList(),
+                            validationError = null,
+                            statusMessage = "Custom model saved.",
+                        )
+                    }
+                }
+            }
+
+            is SettingsAction.DeleteCustomModel -> {
+                viewModelScope.launch {
+                    settingsRepository.deleteCustomModel(
+                        providerId = action.providerId,
+                        role = action.role,
+                        modelId = action.modelId,
+                    )
+                    _uiState.update { it.copy(statusMessage = "Custom model deleted.") }
+                }
+            }
         }
+    }
+
+    private fun openModelPicker(role: ModelRole) {
+        modelSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showModelPicker = role == ModelRole.VOICE,
+                showSummarizationModelPicker = role == ModelRole.SUMMARIZATION,
+                showChatSttModelPicker = role == ModelRole.CHAT_STT,
+                showChatTtsModelPicker = role == ModelRole.CHAT_TTS,
+                showChatAgentModelPicker = role == ModelRole.CHAT_AGENT,
+                modelSearchQuery = "",
+                modelSearchResults = emptyList(),
+                isSearchingModels = false,
+            )
+        }
+        runModelSearch(role = role, query = "")
+    }
+
+    private fun runModelSearch(role: ModelRole, query: String) {
+        modelSearchJob?.cancel()
+        val state = _uiState.value
+        val providerId = providerIdForRole(state, role)
+        modelSearchJob = viewModelScope.launch {
+            _uiState.update { it.copy(isSearchingModels = true) }
+            val result = providerCatalog.searchModels(
+                providerId = providerId,
+                role = role,
+                query = query,
+            )
+            val remote = result.getOrDefault(emptyList())
+            val merged = mergeCustomModels(
+                builtIn = remote,
+                customModels = _uiState.value.customModels,
+                providerId = providerId,
+                role = role,
+                query = query,
+            )
+            _uiState.update {
+                it.copy(
+                    modelSearchResults = merged,
+                    isSearchingModels = false,
+                )
+            }
+        }
+    }
+
+    private fun providerIdForRole(state: SettingsUiState, role: ModelRole): String =
+        when (role) {
+            ModelRole.VOICE, ModelRole.SUMMARIZATION -> state.providerId
+            ModelRole.CHAT_STT -> state.chatSttProviderId
+            ModelRole.CHAT_TTS -> state.chatTtsProviderId
+            ModelRole.CHAT_AGENT -> state.chatAgentProviderId
+        }
+
+    private fun parseOptionalRate(raw: String): Double? {
+        val value = raw.trim().toDoubleOrNull() ?: return null
+        return if (value.isFinite() && value >= 0.0) value else null
+    }
+
+    private fun mergeCustomModels(
+        builtIn: List<ProviderModelOption>,
+        customModels: List<CustomModel>,
+        providerId: String,
+        role: ModelRole,
+        query: String = "",
+    ): List<ProviderModelOption> {
+        val normalizedQuery = query.trim().lowercase()
+        val matchingCustom = customModels
+            .filter { it.providerId == providerId && it.role == role }
+            .filter {
+                normalizedQuery.isEmpty() ||
+                    it.id.lowercase().contains(normalizedQuery) ||
+                    it.displayName.lowercase().contains(normalizedQuery)
+            }
+            .map {
+                ProviderModelOption(
+                    id = it.id,
+                    displayName = it.displayName,
+                    pricing = it.pricing,
+                    isCustom = true,
+                )
+            }
+        val merged = linkedMapOf<String, ProviderModelOption>()
+        matchingCustom.forEach { merged[it.id] = it }
+        builtIn.forEach { option ->
+            if (!merged.containsKey(option.id)) {
+                merged[option.id] = option
+            }
+        }
+        return merged.values.toList()
+    }
+
+    private fun projectStats(usage: List<CategoryModelUsage>): SettingsStatsProjection {
+        val stsEntries = usage.filter { it.category == UsageCategory.STS }
+        val summarizationEntries = usage.filter { it.category == UsageCategory.SUMMARIZATION }
+        val sttEntries = usage.filter { it.category == UsageCategory.STT }
+        val ttsEntries = usage.filter { it.category == UsageCategory.TTS }
+        val chatAgentEntries = usage.filter { it.category == UsageCategory.CHAT_AGENT }
+        val llmEntries = summarizationEntries + chatAgentEntries
+
+        return SettingsStatsProjection(
+            liveStsRows = stsEntries.map { toRow(it.modelName, it.category, it.daily, it.monthly, it.total) },
+            liveSummarizationRows = summarizationEntries.map { toRow(it.modelName, it.category, it.daily, it.monthly, it.total) },
+            chatSttRows = sttEntries.map { toRow(it.modelName, it.category, it.daily, it.monthly, it.total) },
+            chatTtsRows = ttsEntries.map { toRow(it.modelName, it.category, it.daily, it.monthly, it.total) },
+            chatAgentRows = chatAgentEntries.map { toRow(it.modelName, it.category, it.daily, it.monthly, it.total) },
+            totalStsRow = aggregateRow("STS", UsageCategory.STS, stsEntries),
+            totalTtsRow = aggregateRow("TTS", UsageCategory.TTS, ttsEntries),
+            totalSttRow = aggregateRow("STT", UsageCategory.STT, sttEntries),
+            totalLlmRow = aggregateRow("LLM", UsageCategory.CHAT_AGENT, llmEntries),
+        )
+    }
+
+    private fun aggregateRow(
+        label: String,
+        category: UsageCategory,
+        entries: List<CategoryModelUsage>,
+    ): StatsModelRow? {
+        if (entries.isEmpty()) return null
+        val daily = entries.fold(UsageMetrics()) { acc, e -> acc + e.daily }
+        val monthly = entries.fold(UsageMetrics()) { acc, e -> acc + e.monthly }
+        val total = entries.fold(UsageMetrics()) { acc, e -> acc + e.total }
+        return toRow(label, category, daily, monthly, total)
+    }
+
+    private fun toRow(
+        label: String,
+        category: UsageCategory,
+        daily: UsageMetrics,
+        monthly: UsageMetrics,
+        total: UsageMetrics,
+    ): StatsModelRow = StatsModelRow(
+        label = label,
+        today = toCell(category, daily),
+        month = toCell(category, monthly),
+        total = toCell(category, total),
+    )
+
+    private fun toCell(category: UsageCategory, metrics: UsageMetrics): UsageCellProjection {
+        val units = when (category) {
+            UsageCategory.STS -> {
+                if (metrics.totalTokens > 0L && metrics.seconds > 0L) {
+                    "${formatUsageDuration(metrics.seconds)} · ${formatCompactCount(metrics.totalTokens)} tok"
+                } else if (metrics.totalTokens > 0L) {
+                    "${formatCompactCount(metrics.totalTokens)} tok"
+                } else {
+                    formatUsageDuration(metrics.seconds)
+                }
+            }
+            UsageCategory.STT -> formatUsageDuration(metrics.seconds)
+            UsageCategory.TTS -> "${formatCompactCount(metrics.characters)} chars"
+            UsageCategory.SUMMARIZATION,
+            UsageCategory.CHAT_AGENT,
+            -> "${formatCompactCount(metrics.totalTokens)} tok"
+        }
+        return UsageCellProjection(
+            primaryUnits = units,
+            costUsd = formatUsdCost(metrics.costUsd),
+        )
     }
 
     private fun commitAdditionalSystemPrompt(

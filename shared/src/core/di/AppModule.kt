@@ -6,8 +6,11 @@ import de.franzsw.ststutor.chat.domain.ChatSessionRepository
 import de.franzsw.ststutor.chat.domain.ChatSessionVocabulary
 import de.franzsw.ststutor.chat.domain.ChatSettings
 import de.franzsw.ststutor.chat.domain.ChatSettingsPort
+import de.franzsw.ststutor.chat.domain.ChatUsagePort
 import de.franzsw.ststutor.chat.domain.ChatVocabularyEntry
 import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
+import de.franzsw.ststutor.core.pricing.OpenRouterModelCache
+import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.livetutor.di.livetutorModule
 import de.franzsw.ststutor.livetutor.domain.SessionSummaryRepository
@@ -39,8 +42,19 @@ import org.koin.dsl.module
 
 val appModule = module {
     includes(settingsModule, livetutorModule, chatModule, vocabularyModule)
+    single {
+        OpenRouterModelCatalogClient(
+            httpClient = get(),
+            cache = getOrNull<OpenRouterModelCache>() ?: de.franzsw.ststutor.core.pricing.InMemoryOpenRouterModelCache(),
+        )
+    }
     single<ProviderCatalog> {
-        RegistryProviderCatalog(providerRegistry = get())
+        RegistryProviderCatalog(
+            providerRegistry = get(),
+            openRouterCatalogClient = getOrNull(),
+            httpClient = getOrNull(),
+            credentialStore = getOrNull(),
+        )
     }
     single<TargetLanguageProvider> {
         val settingsRepository: SettingsRepository = get()
@@ -155,19 +169,116 @@ val appModule = module {
     }
     single<TutorUsagePort> {
         val usageRepository: UsageRepository = get()
+        val settingsRepository: SettingsRepository = get()
+        val catalogClient: OpenRouterModelCatalogClient? = getOrNull()
         object : TutorUsagePort {
             override fun observeDailyUsageSeconds(modelName: String): Flow<Long> =
+                observeDailyUsage(modelName).map { it.seconds }.distinctUntilChanged()
+
+            override fun observeDailyUsage(modelName: String): Flow<de.franzsw.ststutor.core.usage.domain.UsageMetrics> =
                 usageRepository.observeUsage()
                     .map { entries ->
                         entries.firstOrNull {
                             it.category == de.franzsw.ststutor.core.usage.domain.UsageCategory.STS &&
                                 it.modelName == modelName
-                        }?.daily?.seconds ?: 0L
+                        }?.daily ?: de.franzsw.ststutor.core.usage.domain.UsageMetrics()
                     }
                     .distinctUntilChanged()
 
             override suspend fun addUsage(modelName: String, seconds: Long) {
                 usageRepository.addUsage(modelName = modelName, seconds = seconds)
+            }
+
+            override suspend fun recordStsUsage(
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+            ) {
+                usageRepository.recordUsage(
+                    category = de.franzsw.ststutor.core.usage.domain.UsageCategory.STS,
+                    modelName = modelName,
+                    metrics = metrics,
+                )
+            }
+
+            override suspend fun computeStsCostUsd(
+                providerId: String,
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+                reportedCostUsd: Double?,
+            ): Double? {
+                val customPricing = settingsRepository.customModels.first()
+                    .firstOrNull {
+                        it.providerId == providerId &&
+                            it.role == de.franzsw.ststutor.settings.domain.ModelRole.VOICE &&
+                            it.id == modelName
+                    }?.pricing
+                val cachedPricing = catalogClient?.getCachedPricing(modelName)
+                return de.franzsw.ststutor.core.pricing.CostCalculator.calculateCostUsd(
+                    modelId = modelName,
+                    metrics = metrics,
+                    reportedCostUsd = reportedCostUsd,
+                    customPricing = customPricing,
+                    cachedOpenRouterPricing = cachedPricing,
+                )
+            }
+        }
+    }
+    single<ChatUsagePort> {
+        val usageRepository: UsageRepository = get()
+        val settingsRepository: SettingsRepository = get()
+        val catalogClient: OpenRouterModelCatalogClient? = getOrNull()
+        object : ChatUsagePort {
+            override fun observeDailyUsage(): Flow<de.franzsw.ststutor.core.usage.domain.UsageMetrics> =
+                usageRepository.observeUsage()
+                    .map { entries ->
+                        entries
+                            .filter {
+                                it.category == de.franzsw.ststutor.core.usage.domain.UsageCategory.STT ||
+                                    it.category == de.franzsw.ststutor.core.usage.domain.UsageCategory.TTS ||
+                                    it.category == de.franzsw.ststutor.core.usage.domain.UsageCategory.CHAT_AGENT
+                            }
+                            .fold(de.franzsw.ststutor.core.usage.domain.UsageMetrics()) { acc, entry ->
+                                acc + entry.daily
+                            }
+                    }
+                    .distinctUntilChanged()
+
+            override suspend fun computeAndRecord(
+                category: de.franzsw.ststutor.core.usage.domain.UsageCategory,
+                providerId: String,
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+                reportedCostUsd: Double?,
+            ): de.franzsw.ststutor.core.usage.domain.UsageMetrics {
+                val role = when (category) {
+                    de.franzsw.ststutor.core.usage.domain.UsageCategory.STT ->
+                        de.franzsw.ststutor.settings.domain.ModelRole.CHAT_STT
+                    de.franzsw.ststutor.core.usage.domain.UsageCategory.TTS ->
+                        de.franzsw.ststutor.settings.domain.ModelRole.CHAT_TTS
+                    else ->
+                        de.franzsw.ststutor.settings.domain.ModelRole.CHAT_AGENT
+                }
+                val customPricing = settingsRepository.customModels.first()
+                    .firstOrNull {
+                        it.providerId == providerId && it.role == role && it.id == modelName
+                    }?.pricing
+                val cachedPricing = catalogClient?.getCachedPricing(modelName)
+                val costUsd = de.franzsw.ststutor.core.pricing.CostCalculator.calculateCostUsd(
+                    modelId = modelName,
+                    metrics = metrics,
+                    reportedCostUsd = reportedCostUsd,
+                    customPricing = customPricing,
+                    cachedOpenRouterPricing = cachedPricing,
+                )
+                val finalMetrics = metrics.copy(costUsd = costUsd ?: 0.0)
+                if (!finalMetrics.isZero) {
+                    usageRepository.recordUsage(
+                        category = category,
+                        modelName = modelName,
+                        metrics = finalMetrics,
+                    )
+                }
+                return finalMetrics
             }
         }
     }

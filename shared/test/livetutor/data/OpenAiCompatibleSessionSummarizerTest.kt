@@ -237,4 +237,61 @@ class OpenAiCompatibleSessionSummarizerTest {
         assertTrue(result.isFailure)
         assertEquals(false, called)
     }
+
+    @Test
+    fun openRouterRoutesToOpenRouterEndpointParsesUsageAndRecordsSummarizationStats() = runTest {
+        var capturedUrl = ""
+        val recorded = mutableListOf<Triple<de.franzsw.ststutor.core.usage.domain.UsageCategory, String, de.franzsw.ststutor.core.usage.domain.UsageMetrics>>()
+        val usageRepository = object : de.franzsw.ststutor.core.usage.domain.UsageRepository {
+            override fun observeUsage() = kotlinx.coroutines.flow.emptyFlow<List<de.franzsw.ststutor.core.usage.domain.CategoryModelUsage>>()
+            override suspend fun recordUsage(
+                category: de.franzsw.ststutor.core.usage.domain.UsageCategory,
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+            ) {
+                recorded += Triple(category, modelName, metrics)
+            }
+        }
+        val engine = MockEngine { request ->
+            capturedUrl = request.url.toString()
+            respond(
+                content = """
+                    {
+                      "choices": [
+                        { "message": { "role": "assistant", "content": "{\"topic\":\"Cafe\",\"summary\":\"Ordered coffee.\"}" } }
+                      ],
+                      "usage": {
+                        "prompt_tokens": 500,
+                        "completion_tokens": 120,
+                        "cost": 0.0021
+                      }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val summarizer = OpenAiCompatibleSessionSummarizer(
+            httpClient = HttpClient(engine),
+            usageRepository = usageRepository,
+        )
+
+        val result = summarizer.summarize(
+            transcript = listOf(TranscriptTurn(role = TranscriptRole.USER, text = "Hola")),
+            targetLanguage = "es",
+            providerId = "openrouter",
+            modelName = "openai/gpt-5.4-mini",
+            apiKey = "or-key",
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(OpenAiCompatibleSessionSummarizer.OPENROUTER_CHAT_COMPLETIONS_URL, capturedUrl)
+        val usage = result.getOrThrow().usage!!
+        assertEquals(500L, usage.inputTokens)
+        assertEquals(120L, usage.outputTokens)
+        assertEquals(0.0021, usage.costUsd, 1e-9)
+        assertEquals(1, recorded.size)
+        assertEquals(de.franzsw.ststutor.core.usage.domain.UsageCategory.SUMMARIZATION, recorded.single().first)
+        assertEquals("openai/gpt-5.4-mini", recorded.single().second)
+    }
 }

@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.pricing.CostCalculator
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +38,7 @@ class TutorSessionController(
     private var currentSession: RealtimeVoiceSession? = null
     private var sessionJob: Job? = null
     private var connectedAt: Instant? = null
+    private var activeSessionProviderId: String? = null
     private var activeSessionModel: String? = null
     private var hadSpeechActivity: Boolean = false
     private var pendingTranscriptSignal: CompletableDeferred<Unit>? = null
@@ -116,6 +119,7 @@ class TutorSessionController(
             ),
         )
         currentSession = session
+        activeSessionProviderId = settings.providerId
         activeSessionModel = settings.modelName
         connectedAt = null
 
@@ -265,6 +269,31 @@ class TutorSessionController(
                 audioController.playAudioChunk(event.pcmBytes)
             }
 
+            is VoiceSessionEvent.UsageReported -> {
+                val turnMetrics = UsageMetrics(
+                    inputTokens = event.inputTokens,
+                    outputTokens = event.outputTokens,
+                    audioInputTokens = event.audioInputTokens,
+                    audioOutputTokens = event.audioOutputTokens,
+                )
+                val providerId = activeSessionProviderId.orEmpty()
+                val modelName = activeSessionModel.orEmpty()
+                val computedCost = usagePort?.computeStsCostUsd(
+                    providerId = providerId,
+                    modelName = modelName,
+                    metrics = turnMetrics,
+                    reportedCostUsd = event.costUsd,
+                ) ?: CostCalculator.calculateCostUsd(
+                    modelId = modelName,
+                    metrics = turnMetrics,
+                    reportedCostUsd = event.costUsd,
+                )
+                val withCost = turnMetrics.copy(costUsd = computedCost ?: 0.0)
+                _uiState.update { state ->
+                    state.copy(sessionUsage = state.sessionUsage + withCost)
+                }
+            }
+
             is VoiceSessionEvent.UserSpeechStarted -> {
                 hadSpeechActivity = true
                 audioController.flushPlayback()
@@ -355,9 +384,11 @@ class TutorSessionController(
 
     private suspend fun teardownResources(session: RealtimeVoiceSession?) {
         val startedAt = if (currentSession === session || session == null) connectedAt else null
+        val providerId = if (currentSession === session || session == null) activeSessionProviderId else null
         val model = if (currentSession === session || session == null) activeSessionModel else null
         if (currentSession === session || session == null) {
             connectedAt = null
+            activeSessionProviderId = null
             activeSessionModel = null
         }
         if (currentSession === session) {
@@ -367,10 +398,30 @@ class TutorSessionController(
         sessionJob = null
         withContext(NonCancellable) {
             if (startedAt != null && !model.isNullOrBlank()) {
-                val elapsedSeconds = (nowProvider() - startedAt).inWholeSeconds
-                if (elapsedSeconds > 0L) {
+                val elapsedSeconds = (nowProvider() - startedAt).inWholeSeconds.coerceAtLeast(0L)
+                val accumulated = _uiState.value.sessionUsage
+                val durationCost = if (accumulated.totalTokens == 0L && elapsedSeconds > 0L) {
+                    val durationOnly = UsageMetrics(seconds = elapsedSeconds)
+                    usagePort?.computeStsCostUsd(
+                        providerId = providerId.orEmpty(),
+                        modelName = model,
+                        metrics = durationOnly,
+                        reportedCostUsd = null,
+                    ) ?: CostCalculator.calculateCostUsd(
+                        modelId = model,
+                        metrics = durationOnly,
+                    ) ?: 0.0
+                } else {
+                    0.0
+                }
+                val finalMetrics = accumulated.copy(
+                    seconds = elapsedSeconds,
+                    costUsd = accumulated.costUsd + durationCost,
+                )
+                if (!finalMetrics.isZero) {
+                    _uiState.update { it.copy(sessionUsage = finalMetrics) }
                     try {
-                        usagePort?.addUsage(model, elapsedSeconds)
+                        usagePort?.recordStsUsage(model, finalMetrics)
                     } catch (_: Throwable) {
                     }
                 }

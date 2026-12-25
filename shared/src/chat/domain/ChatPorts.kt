@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.chat.domain
 
+import de.franzsw.ststutor.core.usage.domain.UsageCategory
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.flow.Flow
 
 data class ChatSettings(
@@ -54,4 +56,15 @@ interface ChatVocabularyPort {
         targetLanguage: String,
         contextNote: String?,
     )
+}
+
+interface ChatUsagePort {
+    fun observeDailyUsage(): Flow<UsageMetrics>
+    suspend fun computeAndRecord(
+        category: UsageCategory,
+        providerId: String,
+        modelName: String,
+        metrics: UsageMetrics,
+        reportedCostUsd: Double? = null,
+    ): UsageMetrics
 }

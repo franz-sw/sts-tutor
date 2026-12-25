@@ -92,4 +92,43 @@ class OpenAiCompatibleChatAgentProviderTest {
         )
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun routesOpenRouterAndParsesUsageTokensAndCost() = runTest {
+        var capturedUrl = ""
+        val engine = MockEngine { request ->
+            capturedUrl = request.url.toString()
+            respond(
+                content = """
+                    {
+                      "choices": [
+                        { "message": { "role": "assistant", "content": "{\"reply\":\"Szia!\",\"corrections\":[]}" } }
+                      ],
+                      "usage": {
+                        "prompt_tokens": 300,
+                        "completion_tokens": 45,
+                        "cost": 0.0012
+                      }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val provider = OpenAiCompatibleChatAgentProvider(HttpClient(engine))
+        val result = provider.generateTurn(
+            providerId = "openrouter",
+            systemPrompt = "System",
+            history = emptyList(),
+            userMessage = "Hello",
+            model = "openai/gpt-5.4-mini",
+            apiKey = "or-key",
+        )
+        assertTrue(result.isSuccess)
+        assertEquals("https://openrouter.ai/api/v1/chat/completions", capturedUrl)
+        val response = result.getOrThrow()
+        assertEquals(300L, response.inputTokens)
+        assertEquals(45L, response.outputTokens)
+        assertEquals(0.0012, response.reportedCostUsd!!, 1e-9)
+    }
 }

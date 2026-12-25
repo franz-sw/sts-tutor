@@ -1,5 +1,11 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.pricing.CostCalculator
+import de.franzsw.ststutor.core.pricing.ModelPricing
+import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
+import de.franzsw.ststutor.core.usage.domain.UsageCategory
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
+import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.livetutor.domain.SessionSummarizer
 import de.franzsw.ststutor.livetutor.domain.SessionSummaryContent
 import de.franzsw.ststutor.livetutor.domain.TranscriptRole
@@ -14,12 +20,16 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 class OpenAiCompatibleSessionSummarizer(
     private val httpClient: HttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
+    private val usageRepository: UsageRepository? = null,
+    private val catalogClient: OpenRouterModelCatalogClient? = null,
+    private val customPricingLookup: (suspend (providerId: String, modelId: String) -> ModelPricing?)? = null,
 ) : SessionSummarizer {
 
     override suspend fun summarize(
@@ -89,7 +99,38 @@ class OpenAiCompatibleSessionSummarizer(
             val rawContent = completion.choices.firstOrNull()?.message?.content
                 ?: return Result.failure(IllegalStateException("Summarization response contained no message content."))
 
-            parseSummaryJson(rawContent)
+            val parsed = parseSummaryJson(rawContent)
+            if (parsed.isFailure) return parsed
+
+            val summaryContent = parsed.getOrThrow()
+            val trimmedModel = modelName.trim()
+            val usageDto = completion.usage
+            if (usageDto != null) {
+                val rawMetrics = UsageMetrics(
+                    inputTokens = usageDto.promptTokens.coerceAtLeast(0L),
+                    outputTokens = usageDto.completionTokens.coerceAtLeast(0L),
+                )
+                val customPricing = customPricingLookup?.invoke(providerId, trimmedModel)
+                val cachedPricing = catalogClient?.getCachedPricing(trimmedModel)
+                val costUsd = CostCalculator.calculateCostUsd(
+                    modelId = trimmedModel,
+                    metrics = rawMetrics,
+                    reportedCostUsd = usageDto.cost,
+                    customPricing = customPricing,
+                    cachedOpenRouterPricing = cachedPricing,
+                )
+                val finalMetrics = rawMetrics.copy(costUsd = costUsd ?: 0.0)
+                if (!finalMetrics.isZero) {
+                    usageRepository?.recordUsage(
+                        category = UsageCategory.SUMMARIZATION,
+                        modelName = trimmedModel,
+                        metrics = finalMetrics,
+                    )
+                }
+                Result.success(summaryContent.copy(usage = finalMetrics))
+            } else {
+                Result.success(summaryContent)
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
@@ -153,6 +194,7 @@ class OpenAiCompatibleSessionSummarizer(
     private fun endpointForProvider(providerId: String): String? = when (providerId) {
         GrokVoiceProvider.PROVIDER_ID -> GROK_CHAT_COMPLETIONS_URL
         OpenAiVoiceProvider.PROVIDER_ID -> OPENAI_CHAT_COMPLETIONS_URL
+        OpenRouterVoiceProvider.PROVIDER_ID -> OPENROUTER_CHAT_COMPLETIONS_URL
         else -> null
     }
 
@@ -172,6 +214,16 @@ class OpenAiCompatibleSessionSummarizer(
     @Serializable
     private data class ChatCompletionResponse(
         val choices: List<Choice> = emptyList(),
+        val usage: CompletionUsage? = null,
+    )
+
+    @Serializable
+    private data class CompletionUsage(
+        @SerialName("prompt_tokens")
+        val promptTokens: Long = 0L,
+        @SerialName("completion_tokens")
+        val completionTokens: Long = 0L,
+        val cost: Double? = null,
     )
 
     @Serializable
@@ -188,6 +240,7 @@ class OpenAiCompatibleSessionSummarizer(
     companion object {
         const val GROK_CHAT_COMPLETIONS_URL = "https://api.x.ai/v1/chat/completions"
         const val OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions"
+        const val OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
         const val DEFAULT_SUMMARIZATION_INSTRUCTIONS =
             "You summarize language tutoring sessions.\n" +
                 "\"topic\" should be a concise 3-7 word title of the conversation.\n" +

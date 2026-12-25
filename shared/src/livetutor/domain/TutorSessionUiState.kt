@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
+
 enum class TutorConnectionState {
     DISCONNECTED,
     CONNECTING,
@@ -35,6 +37,7 @@ data class TutorSessionUiState(
     val hasEndedSession: Boolean = false,
     val errorMessage: String? = null,
     val sessionStartedAtEpochMs: Long? = null,
+    val sessionUsage: UsageMetrics = UsageMetrics(),
 ) {
     val canSummarize: Boolean
         get() = hasEndedSession && !isFinalizingTranscript && transcript.isNotEmpty()

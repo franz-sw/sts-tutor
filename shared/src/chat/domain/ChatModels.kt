@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.chat.domain
 
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
+
 enum class ChatMessageRole {
     USER,
     AGENT,
@@ -26,6 +28,15 @@ data class ChatSession(
     val updatedAtEpochMs: Long,
 )
 
+data class ChatTurnUsage(
+    val stt: UsageMetrics? = null,
+    val agent: UsageMetrics? = null,
+    val tts: UsageMetrics? = null,
+) {
+    val totalCostUsd: Double
+        get() = (stt?.costUsd ?: 0.0) + (agent?.costUsd ?: 0.0) + (tts?.costUsd ?: 0.0)
+}
+
 data class ChatMessage(
     val id: String,
     val sessionId: String,
@@ -36,6 +47,7 @@ data class ChatMessage(
     val audioPath: String? = null,
     val audioDurationMs: Long? = null,
     val createdAtEpochMs: Long,
+    val turnUsage: ChatTurnUsage? = null,
 )
 
 data class ChatSavedVocabulary(
@@ -53,6 +65,9 @@ data class ChatAgentResponse(
     val corrections: List<String> = emptyList(),
     val savedVocabulary: List<ChatSavedVocabulary> = emptyList(),
     val practicedVocabulary: List<ChatPracticedVocabulary> = emptyList(),
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val reportedCostUsd: Double? = null,
 )
 
 data class ChatHistoryMessage(

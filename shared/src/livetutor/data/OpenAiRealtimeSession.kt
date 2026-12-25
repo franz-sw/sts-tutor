@@ -272,13 +272,19 @@ internal class OpenAiRealtimeSession(
                 _events.emit(VoiceSessionEvent.AudioOutputChunk(pcmBytes))
             }
 
-            is OpenAiServerEvent.AudioDone,
-            OpenAiServerEvent.ResponseDone,
-            -> {
+            is OpenAiServerEvent.AudioDone -> {
                 if (isAssistantSpeaking) {
                     isAssistantSpeaking = false
                     _events.emit(VoiceSessionEvent.AssistantSpeakingStateChanged(isSpeaking = false))
                 }
+            }
+
+            is OpenAiServerEvent.ResponseDone -> {
+                if (isAssistantSpeaking) {
+                    isAssistantSpeaking = false
+                    _events.emit(VoiceSessionEvent.AssistantSpeakingStateChanged(isSpeaking = false))
+                }
+                event.usage?.let { _events.emit(it) }
             }
 
             OpenAiServerEvent.SpeechStarted -> {

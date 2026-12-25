@@ -4,6 +4,7 @@ import de.franzsw.ststutor.chat.domain.ChatMessage
 import de.franzsw.ststutor.chat.domain.ChatPlaybackState
 import de.franzsw.ststutor.chat.domain.ChatSession
 import de.franzsw.ststutor.chat.domain.ChatTurnStage
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 
 data class ChatUiState(
     val isReadyForChat: Boolean = false,
@@ -25,4 +26,6 @@ data class ChatUiState(
     val cefrLevelCode: String = "B1",
     val autoPlayReplies: Boolean = true,
     val pendingDeleteSessionId: String? = null,
+    val sessionUsage: UsageMetrics = UsageMetrics(),
+    val dailyUsage: UsageMetrics = UsageMetrics(),
 )

@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -19,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedSecureTextField
@@ -33,7 +36,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import de.franzsw.ststutor.settings.domain.ModelRole
+import de.franzsw.ststutor.settings.domain.ProviderModelOption
 import kotlinx.coroutines.flow.collectLatest
 import de.franzsw.ststutor.core.presentation.design_system.components.AppActionButton
 import de.franzsw.ststutor.core.presentation.design_system.components.AppOutlinedActionButton
@@ -84,6 +90,7 @@ fun SettingsSetupScreen(
     ChatTtsModelPickerDialog(state = state, onAction = onAction)
     ChatAgentProviderPickerDialog(state = state, onAction = onAction)
     ChatAgentModelPickerDialog(state = state, onAction = onAction)
+    AddCustomModelDialog(state = state, onAction = onAction)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -668,46 +675,16 @@ internal fun ModelPickerDialog(
     onAction: (SettingsAction) -> Unit,
 ) {
     if (!state.showModelPicker) return
-    AlertDialog(
-        onDismissRequest = { onAction(SettingsAction.DismissModelPicker) },
-        title = { Text("Select Model") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                state.availableModels.forEach { option ->
-                    val selected = state.modelName == option.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onAction(SettingsAction.SelectModel(option.id)) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = { onAction(SettingsAction.SelectModel(option.id)) },
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                            Text(
-                                text = option.id,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAction(SettingsAction.DismissModelPicker) }) {
-                Text("Close")
-            }
-        },
+    SearchableModelPickerDialog(
+        title = "Select Model",
+        role = ModelRole.VOICE,
+        providerId = state.providerId,
+        defaultModels = state.availableModels,
+        selectedId = state.modelName,
+        state = state,
+        onSelect = { onAction(SettingsAction.SelectModel(it)) },
+        onDismiss = { onAction(SettingsAction.DismissModelPicker) },
+        onAction = onAction,
     )
 }
 
@@ -717,46 +694,16 @@ internal fun SummarizationModelPickerDialog(
     onAction: (SettingsAction) -> Unit,
 ) {
     if (!state.showSummarizationModelPicker) return
-    AlertDialog(
-        onDismissRequest = { onAction(SettingsAction.DismissSummarizationModelPicker) },
-        title = { Text("Select Summarization Model") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                state.availableSummarizationModels.forEach { option ->
-                    val selected = state.summarizationModelName == option.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onAction(SettingsAction.SelectSummarizationModel(option.id)) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = { onAction(SettingsAction.SelectSummarizationModel(option.id)) },
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                            Text(
-                                text = option.id,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAction(SettingsAction.DismissSummarizationModelPicker) }) {
-                Text("Close")
-            }
-        },
+    SearchableModelPickerDialog(
+        title = "Select Summarization Model",
+        role = ModelRole.SUMMARIZATION,
+        providerId = state.providerId,
+        defaultModels = state.availableSummarizationModels,
+        selectedId = state.summarizationModelName,
+        state = state,
+        onSelect = { onAction(SettingsAction.SelectSummarizationModel(it)) },
+        onDismiss = { onAction(SettingsAction.DismissSummarizationModelPicker) },
+        onAction = onAction,
     )
 }
 
@@ -847,12 +794,16 @@ internal fun ChatSttModelPickerDialog(
     onAction: (SettingsAction) -> Unit,
 ) {
     if (!state.showChatSttModelPicker) return
-    SimpleModelPickerDialog(
+    SearchableModelPickerDialog(
         title = "Select Chat STT Model",
-        models = state.availableChatSttModels,
+        role = ModelRole.CHAT_STT,
+        providerId = state.chatSttProviderId,
+        defaultModels = state.availableChatSttModels,
         selectedId = state.chatSttModelName,
+        state = state,
         onSelect = { onAction(SettingsAction.SelectChatSttModel(it)) },
         onDismiss = { onAction(SettingsAction.DismissChatSttModelPicker) },
+        onAction = onAction,
     )
 }
 
@@ -862,12 +813,16 @@ internal fun ChatTtsModelPickerDialog(
     onAction: (SettingsAction) -> Unit,
 ) {
     if (!state.showChatTtsModelPicker) return
-    SimpleModelPickerDialog(
+    SearchableModelPickerDialog(
         title = "Select Chat TTS Model",
-        models = state.availableChatTtsModels,
+        role = ModelRole.CHAT_TTS,
+        providerId = state.chatTtsProviderId,
+        defaultModels = state.availableChatTtsModels,
         selectedId = state.chatTtsModelName,
+        state = state,
         onSelect = { onAction(SettingsAction.SelectChatTtsModel(it)) },
         onDismiss = { onAction(SettingsAction.DismissChatTtsModelPicker) },
+        onAction = onAction,
     )
 }
 
@@ -932,61 +887,213 @@ internal fun ChatAgentModelPickerDialog(
     onAction: (SettingsAction) -> Unit,
 ) {
     if (!state.showChatAgentModelPicker) return
-    SimpleModelPickerDialog(
+    SearchableModelPickerDialog(
         title = "Select Chat Agent Model",
-        models = state.availableChatAgentModels,
+        role = ModelRole.CHAT_AGENT,
+        providerId = state.chatAgentProviderId,
+        defaultModels = state.availableChatAgentModels,
         selectedId = state.chatAgentModelName,
+        state = state,
         onSelect = { onAction(SettingsAction.SelectChatAgentModel(it)) },
         onDismiss = { onAction(SettingsAction.DismissChatAgentModelPicker) },
+        onAction = onAction,
     )
 }
 
 @Composable
-private fun SimpleModelPickerDialog(
+private fun SearchableModelPickerDialog(
     title: String,
-    models: List<de.franzsw.ststutor.settings.domain.ProviderModelOption>,
+    role: ModelRole,
+    providerId: String,
+    defaultModels: List<ProviderModelOption>,
     selectedId: String,
+    state: SettingsUiState,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    onAction: (SettingsAction) -> Unit,
 ) {
+    val displayedModels = if (state.modelSearchQuery.isBlank() && state.modelSearchResults.isEmpty()) {
+        defaultModels
+    } else {
+        state.modelSearchResults
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                models.forEach { option ->
-                    val selected = selectedId == option.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(option.id) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = { onSelect(option.id) },
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.modelSearchQuery,
+                    onValueChange = { onAction(SettingsAction.UpdateModelSearchQuery(role, it)) },
+                    label = { Text("Search models") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.isSearchingModels) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (displayedModels.isEmpty() && !state.isSearchingModels) {
+                        Text(
+                            text = "No matching models found.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                            Text(
-                                text = option.id,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    } else {
+                        displayedModels.forEach { option ->
+                            val selected = selectedId == option.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(option.id) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = { onSelect(option.id) },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = option.displayName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    Text(
+                                        text = option.id,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = option.pricing?.formatSummary() ?: "Unpriced",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (option.pricing?.hasAnyRate == true) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                if (option.isCustom) {
+                                    TextButton(
+                                        onClick = {
+                                            onAction(
+                                                SettingsAction.DeleteCustomModel(
+                                                    providerId = providerId,
+                                                    role = role,
+                                                    modelId = option.id,
+                                                ),
+                                            )
+                                        },
+                                    ) {
+                                        Text("Delete")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         },
+        dismissButton = {
+            TextButton(onClick = { onAction(SettingsAction.OpenAddCustomModelDialog(role)) }) {
+                Text("Add custom model")
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun AddCustomModelDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    val role = state.customModelDialogRole ?: return
+    AlertDialog(
+        onDismissRequest = { onAction(SettingsAction.DismissAddCustomModelDialog) },
+        title = { Text("Add Custom Model") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = state.customModelIdDraft,
+                    onValueChange = { onAction(SettingsAction.UpdateCustomModelIdDraft(it)) },
+                    label = { Text("Model ID (required)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = state.customModelNameDraft,
+                    onValueChange = { onAction(SettingsAction.UpdateCustomModelNameDraft(it)) },
+                    label = { Text("Display name (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (role == ModelRole.VOICE || role == ModelRole.SUMMARIZATION || role == ModelRole.CHAT_AGENT) {
+                    OutlinedTextField(
+                        value = state.customModelInputRateDraft,
+                        onValueChange = { onAction(SettingsAction.UpdateCustomModelInputRateDraft(it)) },
+                        label = { Text("Input USD / 1M tokens (optional)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = state.customModelOutputRateDraft,
+                        onValueChange = { onAction(SettingsAction.UpdateCustomModelOutputRateDraft(it)) },
+                        label = { Text("Output USD / 1M tokens (optional)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (role == ModelRole.VOICE || role == ModelRole.CHAT_STT) {
+                    OutlinedTextField(
+                        value = state.customModelPerMinuteRateDraft,
+                        onValueChange = { onAction(SettingsAction.UpdateCustomModelPerMinuteRateDraft(it)) },
+                        label = { Text("Per-minute USD (optional)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (role == ModelRole.CHAT_TTS) {
+                    OutlinedTextField(
+                        value = state.customModelPer1KCharsRateDraft,
+                        onValueChange = { onAction(SettingsAction.UpdateCustomModelPer1KCharsRateDraft(it)) },
+                        label = { Text("Per 1K chars USD (optional)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAction(SettingsAction.DismissAddCustomModelDialog) }) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(SettingsAction.SaveCustomModel) }) {
+                Text("Save")
             }
         },
     )

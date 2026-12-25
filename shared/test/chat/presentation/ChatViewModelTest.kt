@@ -15,6 +15,7 @@ import de.franzsw.ststutor.chat.domain.ChatSessionVocabulary
 import de.franzsw.ststutor.chat.domain.ChatSettings
 import de.franzsw.ststutor.chat.domain.ChatSettingsPort
 import de.franzsw.ststutor.chat.domain.ChatTurnOrchestrator
+import de.franzsw.ststutor.chat.domain.ChatUsagePort
 import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.chat.domain.RecordedAudioClip
 import de.franzsw.ststutor.chat.domain.SpeechToTextProvider
@@ -241,5 +242,82 @@ class ChatViewModelTest {
         viewModel.onAction(ChatAction.ConfirmDeleteSession)
         assertTrue(viewModel.uiState.value.savedSessions.isEmpty())
         assertEquals(listOf(sessionId), storage.deletedPermanentIds)
+    }
+
+    @Test
+    fun headerSessionAndDailyUsageUpdateAfterTurn() = runTest {
+        val dailyFlow = MutableStateFlow(de.franzsw.ststutor.core.usage.domain.UsageMetrics(inputTokens = 500L, costUsd = 0.01))
+        val usagePort = object : ChatUsagePort {
+            override fun observeDailyUsage() = dailyFlow
+            override suspend fun computeAndRecord(
+                category: de.franzsw.ststutor.core.usage.domain.UsageCategory,
+                providerId: String,
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+                reportedCostUsd: Double?,
+            ): de.franzsw.ststutor.core.usage.domain.UsageMetrics =
+                metrics.copy(costUsd = reportedCostUsd ?: 0.002)
+        }
+        val settingsPort = FakeSettingsPort()
+        val repo = FakeSessionRepository()
+        val storage = FakeAudioStorage()
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = object : SpeechToTextProvider {
+                override suspend fun transcribe(audioBytes: ByteArray, format: String, language: String, model: String, apiKey: String) =
+                    Result.success("Szia")
+            },
+            agentProvider = object : ChatAgentProvider {
+                override suspend fun generateTurn(
+                    providerId: String,
+                    systemPrompt: String,
+                    history: List<ChatHistoryMessage>,
+                    userMessage: String,
+                    model: String,
+                    apiKey: String,
+                ) = Result.success(
+                    ChatAgentResponse(
+                        reply = "Szia!",
+                        inputTokens = 100L,
+                        outputTokens = 25L,
+                        reportedCostUsd = 0.001,
+                    ),
+                )
+            },
+            ttsProvider = object : TextToSpeechProvider {
+                override suspend fun synthesize(text: String, voiceId: String, language: String, model: String, apiKey: String) =
+                    Result.success(byteArrayOf(1, 2))
+            },
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = object : ChatVocabularyPort {
+                override suspend fun getSessionVocabulary(targetLanguage: String) = ChatSessionVocabulary()
+                override suspend fun addUnknownWord(term: String, targetLanguage: String, userLanguage: String, explanation: String) = Unit
+                override suspend fun recordPracticeByTerm(term: String, targetLanguage: String, contextNote: String?) = Unit
+            },
+            sessionRepository = repo,
+            audioStorage = storage,
+            usagePort = usagePort,
+        )
+        val viewModel = ChatViewModel(
+            settingsPort = settingsPort,
+            sessionRepository = repo,
+            turnOrchestrator = orchestrator,
+            audioRecorder = FakeAudioRecorder(),
+            audioPlayer = FakeAudioPlayer(),
+            audioStorage = storage,
+            usagePort = usagePort,
+        )
+
+        assertEquals(500L, viewModel.uiState.value.dailyUsage.totalTokens)
+        assertEquals(0.01, viewModel.uiState.value.dailyUsage.costUsd, 1e-9)
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        viewModel.onAction(ChatAction.UpdateTextDraft("Szia"))
+        viewModel.onAction(ChatAction.SendTextMessage)
+
+        assertEquals(125L, viewModel.uiState.value.sessionUsage.totalTokens)
+        assertEquals(5L, viewModel.uiState.value.sessionUsage.characters)
+        assertEquals(0.003, viewModel.uiState.value.sessionUsage.costUsd, 1e-9)
+        val agentMsg = viewModel.uiState.value.messages.last()
+        assertEquals(0.003, agentMsg.turnUsage?.totalCostUsd!!, 1e-9)
     }
 }

@@ -595,6 +595,74 @@ class TutorSessionControllerTest {
         assertContains(instructions, "Discussed ordering coffee in Madrid.")
     }
 
+    @Test
+    fun usageReportedAccumulatesTokensAndCostAndRecordsStsMetricsOnStop() = runTest {
+        val provider = FakeSpeechToSpeechProvider(id = "openai_realtime")
+        val audio = FakeAudioController()
+        var currentTime = Instant.parse("2026-11-29T10:00:00Z")
+        val recorded = mutableListOf<Pair<String, de.franzsw.ststutor.core.usage.domain.UsageMetrics>>()
+        val usagePort = object : TutorUsagePort {
+            override fun observeDailyUsageSeconds(modelName: String): Flow<Long> = MutableStateFlow(0L)
+            override suspend fun addUsage(modelName: String, seconds: Long) = Unit
+            override suspend fun recordStsUsage(
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+            ) {
+                recorded += modelName to metrics
+            }
+
+            override suspend fun computeStsCostUsd(
+                providerId: String,
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+                reportedCostUsd: Double?,
+            ): Double? = de.franzsw.ststutor.core.pricing.CostCalculator.calculateCostUsd(
+                modelId = modelName,
+                metrics = metrics,
+                reportedCostUsd = reportedCostUsd,
+            )
+        }
+        val controller = createController(
+            testScope = backgroundScope,
+            settings = defaultSettings().copy(providerId = "openai_realtime", modelName = "gpt-realtime-2.1"),
+            provider = provider,
+            audioController = audio,
+            usagePort = usagePort,
+            nowProvider = { currentTime },
+        )
+
+        controller.start()
+        advanceUntilIdle()
+        val fakeSession = provider.createdSessions.single()
+        fakeSession.emitEvent(
+            VoiceSessionEvent.UsageReported(
+                inputTokens = 100L,
+                outputTokens = 50L,
+                audioInputTokens = 200L,
+                audioOutputTokens = 100L,
+                costUsd = 0.0125,
+            ),
+        )
+        advanceUntilIdle()
+
+        val midSession = controller.uiState.value.sessionUsage
+        assertEquals(100L, midSession.inputTokens)
+        assertEquals(50L, midSession.outputTokens)
+        assertEquals(200L, midSession.audioInputTokens)
+        assertEquals(100L, midSession.audioOutputTokens)
+        assertEquals(0.0125, midSession.costUsd, 1e-9)
+
+        currentTime = Instant.parse("2026-11-29T10:01:15Z")
+        controller.stop()
+        advanceUntilIdle()
+
+        assertEquals(1, recorded.size)
+        assertEquals("gpt-realtime-2.1", recorded.single().first)
+        assertEquals(75L, recorded.single().second.seconds)
+        assertEquals(450L, recorded.single().second.totalTokens)
+        assertEquals(0.0125, recorded.single().second.costUsd, 1e-9)
+    }
+
     private fun TestScope.createController(
         testScope: kotlinx.coroutines.CoroutineScope,
         settings: TutorSessionSettings,

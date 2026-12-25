@@ -2,6 +2,8 @@ package de.franzsw.ststutor.settings.data
 
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.CustomModel
+import de.franzsw.ststutor.settings.domain.ModelRole
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.SecureCredentialStore
@@ -70,6 +72,9 @@ class SettingsRepositoryImpl(
 
     override val chatPromptHistory: Flow<List<PromptHistoryEntry>> =
         localDataSource.chatPromptHistory.distinctUntilChanged()
+
+    override val customModels: Flow<List<CustomModel>> =
+        localDataSource.customModels.distinctUntilChanged()
 
     override suspend fun updateTargetLanguage(language: String) {
         val trimmed = language.trim()
@@ -259,6 +264,36 @@ class SettingsRepositoryImpl(
         val updated = current.filterNot { it.id == id }
         if (updated.size != current.size) {
             localDataSource.saveChatPromptHistory(updated)
+        }
+    }
+
+    override suspend fun saveCustomModel(model: CustomModel) {
+        val id = model.id.trim()
+        val providerId = model.providerId.trim()
+        if (id.isEmpty() || providerId.isEmpty()) return
+        val normalized = model.copy(
+            id = id,
+            displayName = model.displayName.trim().ifEmpty { id },
+            providerId = providerId,
+            pricing = model.pricing?.takeIf { it.hasAnyRate },
+        )
+        val current = localDataSource.customModels.first()
+        val filtered = current.filterNot {
+            it.providerId == normalized.providerId && it.role == normalized.role && it.id == normalized.id
+        }
+        localDataSource.saveCustomModels(listOf(normalized) + filtered)
+    }
+
+    override suspend fun deleteCustomModel(providerId: String, role: ModelRole, modelId: String) {
+        val trimmedProvider = providerId.trim()
+        val trimmedId = modelId.trim()
+        if (trimmedProvider.isEmpty() || trimmedId.isEmpty()) return
+        val current = localDataSource.customModels.first()
+        val updated = current.filterNot {
+            it.providerId == trimmedProvider && it.role == role && it.id == trimmedId
+        }
+        if (updated.size != current.size) {
+            localDataSource.saveCustomModels(updated)
         }
     }
 }

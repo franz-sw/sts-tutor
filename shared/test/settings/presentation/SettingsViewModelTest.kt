@@ -7,6 +7,8 @@ import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguagePresets
+import de.franzsw.ststutor.settings.domain.CustomModel
+import de.franzsw.ststutor.settings.domain.ModelRole
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
@@ -44,6 +46,7 @@ class SettingsViewModelTest {
         private val keys = MutableStateFlow<Map<String, String>>(emptyMap())
         private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
         private val chatHistory = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
+        private val customModelsFlow = MutableStateFlow<List<CustomModel>>(emptyList())
 
         override val settingsState: Flow<SettingsState> = combine(appSettings, keys) { settings, keyMap ->
             val allProviderIds = (
@@ -65,6 +68,7 @@ class SettingsViewModelTest {
         }
         override val promptHistory: Flow<List<PromptHistoryEntry>> = history
         override val chatPromptHistory: Flow<List<PromptHistoryEntry>> = chatHistory
+        override val customModels: Flow<List<CustomModel>> = customModelsFlow
 
         override suspend fun updateTargetLanguage(language: String) {
             appSettings.update { it.copy(targetLanguage = language) }
@@ -198,6 +202,20 @@ class SettingsViewModelTest {
 
         override suspend fun deleteChatPromptHistoryEntry(id: String) {
             chatHistory.update { it.filterNot { item -> item.id == id } }
+        }
+
+        override suspend fun saveCustomModel(model: CustomModel) {
+            customModelsFlow.update { current ->
+                listOf(model) + current.filterNot {
+                    it.providerId == model.providerId && it.role == model.role && it.id == model.id
+                }
+            }
+        }
+
+        override suspend fun deleteCustomModel(providerId: String, role: ModelRole, modelId: String) {
+            customModelsFlow.update { current ->
+                current.filterNot { it.providerId == providerId && it.role == role && it.id == modelId }
+            }
         }
 
         fun storedKey(providerId: String): String? = keys.value[providerId]
@@ -425,9 +443,9 @@ class SettingsViewModelTest {
         assertNotNull(viewModel.uiState.value.validationError)
         assertEquals(AppSettings.DEFAULT_MODEL_NAME, viewModel.uiState.value.modelName)
 
-        viewModel.onAction(SettingsAction.SelectModel("unsupported-model"))
-        assertNotNull(viewModel.uiState.value.validationError)
-        assertEquals(AppSettings.DEFAULT_MODEL_NAME, viewModel.uiState.value.modelName)
+        viewModel.onAction(SettingsAction.SelectModel("searched/custom-voice-model"))
+        assertEquals("searched/custom-voice-model", viewModel.uiState.value.modelName)
+        assertEquals("searched/custom-voice-model", repository.currentSettings().modelName)
 
         viewModel.onAction(SettingsAction.SelectProvider("   "))
         assertNotNull(viewModel.uiState.value.validationError)
@@ -550,19 +568,42 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun unknownLegacyModelWithKnownProviderFallsBackToProviderDefault() = runTest {
+    fun searchedOrCustomModelWithKnownProviderIsPreserved() = runTest {
         val repository = FakeSettingsRepository(
             initial = AppSettings(
                 providerId = "grok_voice",
-                modelName = "grok-voice-4.0",
+                modelName = "grok-voice-custom",
             ),
         )
         val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
         val state = viewModel.uiState.value
         assertEquals("grok_voice", state.providerId)
-        assertEquals("grok-voice-3.0", state.modelName)
-        assertNotNull(state.statusMessage)
+        assertEquals("grok-voice-custom", state.modelName)
+    }
+
+    @Test
+    fun searchAndCustomModelCreationAndDeletionWorkEndToEnd() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.OpenModelPicker)
+        viewModel.onAction(SettingsAction.UpdateModelSearchQuery(ModelRole.VOICE, "latest"))
+        assertEquals(listOf("grok-voice-latest"), viewModel.uiState.value.modelSearchResults.map { it.id })
+
+        viewModel.onAction(SettingsAction.OpenAddCustomModelDialog(ModelRole.VOICE))
+        viewModel.onAction(SettingsAction.UpdateCustomModelIdDraft("custom/voice-beta"))
+        viewModel.onAction(SettingsAction.UpdateCustomModelNameDraft("Custom Voice Beta"))
+        viewModel.onAction(SettingsAction.UpdateCustomModelPerMinuteRateDraft("0.04"))
+        viewModel.onAction(SettingsAction.SaveCustomModel)
+
+        val afterSave = viewModel.uiState.value
+        assertEquals("custom/voice-beta", afterSave.modelName)
+        assertEquals(1, afterSave.customModels.size)
+        assertTrue(afterSave.availableModels.any { it.id == "custom/voice-beta" && it.isCustom })
+
+        viewModel.onAction(SettingsAction.DeleteCustomModel("grok_voice", ModelRole.VOICE, "custom/voice-beta"))
+        assertEquals(0, viewModel.uiState.value.customModels.size)
     }
 
     @Test
@@ -593,6 +634,47 @@ class SettingsViewModelTest {
         assertEquals(60L, viewModel.uiState.value.usageByModel.single().daily.seconds)
         assertEquals(300L, viewModel.uiState.value.usageByModel.single().monthly.seconds)
         assertEquals(900L, viewModel.uiState.value.usageByModel.single().total.seconds)
+
+        // Verify three-card stats projection including combined LLM row
+        usageFlow.value = listOf(
+            CategoryModelUsage(
+                category = UsageCategory.STS,
+                modelName = "grok-voice-3.0",
+                daily = UsageMetrics(seconds = 60L, costUsd = 0.05),
+                monthly = UsageMetrics(seconds = 300L, costUsd = 0.25),
+                total = UsageMetrics(seconds = 900L, costUsd = 0.75),
+            ),
+            CategoryModelUsage(
+                category = UsageCategory.SUMMARIZATION,
+                modelName = "grok-4.7",
+                daily = UsageMetrics(inputTokens = 400L, outputTokens = 100L, costUsd = 0.002),
+                monthly = UsageMetrics(inputTokens = 400L, outputTokens = 100L, costUsd = 0.002),
+                total = UsageMetrics(inputTokens = 400L, outputTokens = 100L, costUsd = 0.002),
+            ),
+            CategoryModelUsage(
+                category = UsageCategory.CHAT_AGENT,
+                modelName = "grok-4.7",
+                daily = UsageMetrics(inputTokens = 200L, outputTokens = 50L, costUsd = 0.001),
+                monthly = UsageMetrics(inputTokens = 200L, outputTokens = 50L, costUsd = 0.001),
+                total = UsageMetrics(inputTokens = 200L, outputTokens = 50L, costUsd = 0.001),
+            ),
+            CategoryModelUsage(
+                category = UsageCategory.TTS,
+                modelName = "elevenlabs/eleven-flash-v2.5",
+                daily = UsageMetrics(characters = 1000L, costUsd = 0.015),
+                monthly = UsageMetrics(characters = 1000L, costUsd = 0.015),
+                total = UsageMetrics(characters = 1000L, costUsd = 0.015),
+            ),
+        )
+        val projection = viewModel.uiState.value.statsProjection
+        assertEquals(1, projection.liveStsRows.size)
+        assertEquals(1, projection.liveSummarizationRows.size)
+        assertEquals(1, projection.chatAgentRows.size)
+        assertEquals(1, projection.chatTtsRows.size)
+        assertEquals("1,000 chars", projection.chatTtsRows.single().today.primaryUnits)
+        assertEquals("$0.02", projection.chatTtsRows.single().today.costUsd)
+        assertEquals("750 tok", projection.totalLlmRow?.today?.primaryUnits)
+        assertEquals("$0.0030", projection.totalLlmRow?.today?.costUsd)
     }
 
     @Test

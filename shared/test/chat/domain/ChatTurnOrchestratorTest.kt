@@ -236,4 +236,101 @@ class ChatTurnOrchestratorTest {
         assertEquals(0, tts.calls)
         assertEquals(listOf("/tmp/s3/u1.m4a"), storage.deletedFiles)
     }
+
+    @Test
+    fun voiceAndTextTurnsRecordPerStepUsageAndAttachChatTurnUsage() = runTest {
+        val recorded = mutableListOf<Triple<de.franzsw.ststutor.core.usage.domain.UsageCategory, String, de.franzsw.ststutor.core.usage.domain.UsageMetrics>>()
+        val usagePort = object : ChatUsagePort {
+            override fun observeDailyUsage() = kotlinx.coroutines.flow.emptyFlow<de.franzsw.ststutor.core.usage.domain.UsageMetrics>()
+            override suspend fun computeAndRecord(
+                category: de.franzsw.ststutor.core.usage.domain.UsageCategory,
+                providerId: String,
+                modelName: String,
+                metrics: de.franzsw.ststutor.core.usage.domain.UsageMetrics,
+                reportedCostUsd: Double?,
+            ): de.franzsw.ststutor.core.usage.domain.UsageMetrics {
+                val withCost = metrics.copy(costUsd = reportedCostUsd ?: 0.001)
+                recorded += Triple(category, modelName, withCost)
+                return withCost
+            }
+        }
+        val agent = object : ChatAgentProvider {
+            override suspend fun generateTurn(
+                providerId: String,
+                systemPrompt: String,
+                history: List<ChatHistoryMessage>,
+                userMessage: String,
+                model: String,
+                apiKey: String,
+            ) = Result.success(
+                ChatAgentResponse(
+                    reply = "Rendben!",
+                    inputTokens = 120L,
+                    outputTokens = 30L,
+                    reportedCostUsd = 0.002,
+                ),
+            )
+        }
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = FakeSttProvider(Result.success("Szia")),
+            agentProvider = agent,
+            ttsProvider = FakeTtsProvider(),
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = FakeVocabularyPort(),
+            sessionRepository = FakeSessionRepository(),
+            audioStorage = FakeAudioStorage(),
+            usagePort = usagePort,
+        )
+        val session = ChatSession("s4", "New Session", "hu", false, 100L, 100L)
+
+        val voiceTurn = orchestrator.submitVoiceTurn(
+            session = session,
+            isPermanent = false,
+            isFirstUserMessage = true,
+            history = emptyList(),
+            userMessageId = "u1",
+            agentMessageId = "a1",
+            recordedClip = RecordedAudioClip("/tmp/s4/u1.m4a", 2500L, byteArrayOf(1)),
+            settings = readySettings(),
+            onStageChanged = {},
+            onUserMessageCreated = {},
+        ).getOrThrow()
+
+        assertEquals(
+            listOf(
+                de.franzsw.ststutor.core.usage.domain.UsageCategory.STT,
+                de.franzsw.ststutor.core.usage.domain.UsageCategory.CHAT_AGENT,
+                de.franzsw.ststutor.core.usage.domain.UsageCategory.TTS,
+            ),
+            recorded.map { it.first },
+        )
+        assertEquals(3L, voiceTurn.turnUsage?.stt?.seconds)
+        assertEquals(120L, voiceTurn.turnUsage?.agent?.inputTokens)
+        assertEquals(8L, voiceTurn.turnUsage?.tts?.characters)
+        assertEquals(0.004, voiceTurn.turnUsage?.totalCostUsd!!, 1e-9)
+
+        recorded.clear()
+        val textTurn = orchestrator.submitTextTurn(
+            session = session,
+            isPermanent = false,
+            isFirstUserMessage = false,
+            history = emptyList(),
+            userMessageId = "u2",
+            agentMessageId = "a2",
+            userText = "Köszi",
+            settings = readySettings(),
+            onStageChanged = {},
+            onUserMessageCreated = {},
+        ).getOrThrow()
+
+        assertEquals(
+            listOf(
+                de.franzsw.ststutor.core.usage.domain.UsageCategory.CHAT_AGENT,
+                de.franzsw.ststutor.core.usage.domain.UsageCategory.TTS,
+            ),
+            recorded.map { it.first },
+        )
+        assertEquals(null, textTurn.turnUsage?.stt)
+        assertEquals(0.003, textTurn.turnUsage?.totalCostUsd!!, 1e-9)
+    }
 }

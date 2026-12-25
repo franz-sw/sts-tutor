@@ -3,6 +3,7 @@ package de.franzsw.ststutor.livetutor.di
 import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
 import de.franzsw.ststutor.livetutor.data.OpenAiCompatibleSessionSummarizer
 import de.franzsw.ststutor.livetutor.data.OpenAiVoiceProvider
+import de.franzsw.ststutor.livetutor.data.OpenRouterVoiceProvider
 import de.franzsw.ststutor.livetutor.data.SessionSummaryRepositoryImpl
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.ProviderRegistry
@@ -28,13 +29,20 @@ val livetutorModule = module {
     }
     single { GrokVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
     single { OpenAiVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
+    single { OpenRouterVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class
     single<ProviderRegistry> {
         DefaultProviderRegistry(providers = getAll<SpeechToSpeechProvider>())
     }
     single { TutorPromptBuilder() }
     single { TutorToolExecutor(vocabularyPort = get()) }
     single<SessionSummaryRepository> { SessionSummaryRepositoryImpl(dao = get()) }
-    single<SessionSummarizer> { OpenAiCompatibleSessionSummarizer(httpClient = get()) }
+    single<SessionSummarizer> {
+        OpenAiCompatibleSessionSummarizer(
+            httpClient = get(),
+            usageRepository = getOrNull(),
+            catalogClient = getOrNull(),
+        )
+    }
     factory {
         TutorSessionController(
             settingsPort = get(),

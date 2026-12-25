@@ -254,13 +254,19 @@ internal class GrokRealtimeSession(
                 _events.emit(VoiceSessionEvent.AudioOutputChunk(pcmBytes))
             }
 
-            is GrokServerEvent.AudioDone,
-            GrokServerEvent.ResponseDone,
-            -> {
+            is GrokServerEvent.AudioDone -> {
                 if (isAssistantSpeaking) {
                     isAssistantSpeaking = false
                     _events.emit(VoiceSessionEvent.AssistantSpeakingStateChanged(isSpeaking = false))
                 }
+            }
+
+            is GrokServerEvent.ResponseDone -> {
+                if (isAssistantSpeaking) {
+                    isAssistantSpeaking = false
+                    _events.emit(VoiceSessionEvent.AssistantSpeakingStateChanged(isSpeaking = false))
+                }
+                event.usage?.let { _events.emit(it) }
             }
 
             GrokServerEvent.SpeechStarted -> {

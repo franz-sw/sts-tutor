@@ -2,6 +2,7 @@ package de.franzsw.ststutor.core.di
 
 import de.franzsw.ststutor.livetutor.data.GrokVoiceProvider
 import de.franzsw.ststutor.livetutor.data.OpenAiVoiceProvider
+import de.franzsw.ststutor.livetutor.data.OpenRouterVoiceProvider
 import de.franzsw.ststutor.livetutor.di.livetutorModule
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import io.ktor.client.engine.HttpClientEngine
@@ -43,11 +44,15 @@ class ProviderCatalogDiTest {
         val catalog = koinApp.koin.get<ProviderCatalog>()
 
         assertEquals(
-            setOf(GrokVoiceProvider.PROVIDER_ID, OpenAiVoiceProvider.PROVIDER_ID),
+            setOf(
+                GrokVoiceProvider.PROVIDER_ID,
+                OpenAiVoiceProvider.PROVIDER_ID,
+                OpenRouterVoiceProvider.PROVIDER_ID,
+            ),
             catalog.availableProviders().map { it.id }.toSet(),
         )
         assertEquals(
-            setOf("xAI", "OpenAI"),
+            setOf("xAI", "OpenAI", "OpenRouter"),
             catalog.availableProviders().map { it.displayName }.toSet(),
         )
         val grokModels = catalog.modelsForProvider(GrokVoiceProvider.PROVIDER_ID)
@@ -84,7 +89,7 @@ class ProviderCatalogDiTest {
             catalog.chatTtsModelsForProvider("openrouter").map { it.id },
         )
         assertEquals(
-            setOf(GrokVoiceProvider.PROVIDER_ID, OpenAiVoiceProvider.PROVIDER_ID),
+            setOf(GrokVoiceProvider.PROVIDER_ID, OpenAiVoiceProvider.PROVIDER_ID, "openrouter"),
             catalog.availableChatAgentProviders().map { it.id }.toSet(),
         )
         assertEquals(grokSummaryModels, catalog.chatAgentModelsForProvider(GrokVoiceProvider.PROVIDER_ID))

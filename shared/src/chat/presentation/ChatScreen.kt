@@ -63,6 +63,9 @@ import de.franzsw.ststutor.chat.domain.ChatMessageRole
 import de.franzsw.ststutor.chat.domain.ChatPlaybackState
 import de.franzsw.ststutor.chat.domain.ChatSession
 import de.franzsw.ststutor.chat.domain.ChatTurnStage
+import de.franzsw.ststutor.chat.domain.ChatTurnUsage
+import de.franzsw.ststutor.core.presentation.design_system.format.formatCompactCount
+import de.franzsw.ststutor.core.presentation.design_system.format.formatUsdCost
 import de.franzsw.ststutor.core.presentation.design_system.components.AppActionButton
 import de.franzsw.ststutor.core.presentation.design_system.components.CustomElevatedCard
 import de.franzsw.ststutor.core.presentation.design_system.components.ErrorCard
@@ -402,7 +405,11 @@ private fun ChatConversationContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(modifier = Modifier.width(56.dp))
+                ChatHeaderUsageChip(
+                    sessionTokens = state.sessionUsage.totalTokens,
+                    sessionCostUsd = state.sessionUsage.costUsd,
+                    dailyCostUsd = state.dailyUsage.costUsd,
+                )
             }
         }
 
@@ -586,10 +593,61 @@ private fun ChatMessageBubbleRow(
                         corrections = message.corrections,
                         contentColor = contentColor,
                     )
+                    message.turnUsage?.let { turnUsage ->
+                        ChatTurnUsageCaption(
+                            usage = turnUsage,
+                            contentColor = contentColor,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ChatHeaderUsageChip(
+    sessionTokens: Long,
+    sessionCostUsd: Double,
+    dailyCostUsd: Double,
+) {
+    val label = buildString {
+        if (sessionTokens > 0L || sessionCostUsd > 0.0) {
+            append("${formatCompactCount(sessionTokens)} tok · ${formatUsdCost(sessionCostUsd)}")
+        } else {
+            append("Today: ${formatUsdCost(dailyCostUsd)}")
+        }
+    }
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChatTurnUsageCaption(
+    usage: ChatTurnUsage,
+    contentColor: Color,
+) {
+    val parts = buildList {
+        add(formatUsdCost(usage.totalCostUsd))
+        usage.stt?.let { add("STT ${it.seconds}s") }
+        usage.agent?.let { add("Agent ${formatCompactCount(it.totalTokens)} tok") }
+        usage.tts?.let { add("TTS ${formatCompactCount(it.characters)} ch") }
+    }
+    Text(
+        text = parts.joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall,
+        color = contentColor.copy(alpha = 0.7f),
+    )
 }
 
 @Composable

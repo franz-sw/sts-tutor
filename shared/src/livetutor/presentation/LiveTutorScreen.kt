@@ -68,7 +68,10 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import de.franzsw.ststutor.core.presentation.design_system.components.CustomElevatedCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
+import de.franzsw.ststutor.core.presentation.design_system.format.formatCompactCount
 import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
+import de.franzsw.ststutor.core.presentation.design_system.format.formatUsdCost
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.core.presentation.navigation.LiveTutorRoute
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.MinorIssueFeedback
@@ -259,7 +262,10 @@ fun LiveTutorScreen(
 
         DailyUsageChip(
             modelName = state.modelName,
-            dailyUsageSeconds = state.dailyUsageSeconds,
+            dailyUsage = state.dailyUsage,
+            liveSessionUsage = state.liveSessionUsage,
+            isSessionActive = state.connectionState == TutorConnectionState.CONNECTED ||
+                state.connectionState == TutorConnectionState.CONNECTING,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 12.dp),
@@ -279,14 +285,49 @@ fun LiveTutorScreen(
 @Composable
 private fun DailyUsageChip(
     modelName: String,
-    dailyUsageSeconds: Long,
+    dailyUsage: UsageMetrics,
+    liveSessionUsage: UsageMetrics,
+    isSessionActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val durationText = formatUsageDuration(dailyUsageSeconds)
-    val label = if (modelName.isNotBlank()) {
-        "Today ($modelName): $durationText"
+    val todayParts = buildList {
+        add(formatUsageDuration(dailyUsage.seconds))
+        if (dailyUsage.totalTokens > 0L) {
+            add("${formatCompactCount(dailyUsage.totalTokens)} tok")
+        }
+        if (dailyUsage.costUsd > 0.0) {
+            add(formatUsdCost(dailyUsage.costUsd))
+        }
+    }.joinToString(" · ")
+
+    val sessionParts = if (isSessionActive || liveSessionUsage.totalTokens > 0L || liveSessionUsage.costUsd > 0.0) {
+        buildList {
+            if (liveSessionUsage.seconds > 0L) {
+                add(formatUsageDuration(liveSessionUsage.seconds))
+            }
+            if (liveSessionUsage.totalTokens > 0L) {
+                add("${formatCompactCount(liveSessionUsage.totalTokens)} tok")
+            }
+            if (liveSessionUsage.costUsd > 0.0) {
+                add(formatUsdCost(liveSessionUsage.costUsd))
+            }
+        }.joinToString(" · ").takeIf { it.isNotEmpty() }
     } else {
-        "Today: $durationText"
+        null
+    }
+
+    val label = buildString {
+        if (sessionParts != null) {
+            append("Session: ")
+            append(sessionParts)
+            append("  |  ")
+        }
+        if (modelName.isNotBlank()) {
+            append("Today ($modelName): ")
+        } else {
+            append("Today: ")
+        }
+        append(todayParts)
     }
     Surface(
         modifier = modifier,
@@ -662,6 +703,29 @@ private fun VoiceStatusSection(
                         } else {
                             Text("Summarize Session")
                         }
+                    }
+                }
+                state.lastSummaryUsage?.let { summaryUsage ->
+                    if (!state.showSummarizeSession) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val usageSummary = buildList {
+                            if (summaryUsage.totalTokens > 0L) {
+                                add("${formatCompactCount(summaryUsage.totalTokens)} tokens")
+                            }
+                            if (summaryUsage.costUsd > 0.0) {
+                                add(formatUsdCost(summaryUsage.costUsd))
+                            }
+                        }.joinToString(" · ")
+                        Text(
+                            text = if (usageSummary.isNotEmpty()) {
+                                "Summary saved · $usageSummary"
+                            } else {
+                                "Summary saved"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
                 state.summarizationError?.let { sumError ->

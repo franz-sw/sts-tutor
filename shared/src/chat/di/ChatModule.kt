@@ -30,6 +30,7 @@ val chatModule = module {
             vocabularyPort = get(),
             sessionRepository = get(),
             audioStorage = get(),
+            usagePort = getOrNull(),
         )
     }
     viewModel {
@@ -40,6 +41,7 @@ val chatModule = module {
             audioRecorder = get(),
             audioPlayer = get(),
             audioStorage = get(),
+            usagePort = getOrNull(),
         )
     }
 }

@@ -16,6 +16,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -87,7 +88,18 @@ class OpenAiCompatibleChatAgentProvider(
             val rawContent = completion.choices.firstOrNull()?.message?.content
                 ?: return Result.failure(IllegalStateException("Chat Agent returned no message content."))
 
-            parseAgentJson(rawContent)
+            parseAgentJson(rawContent).map { parsed ->
+                val usage = completion.usage
+                if (usage != null) {
+                    parsed.copy(
+                        inputTokens = usage.promptTokens.coerceAtLeast(0L),
+                        outputTokens = usage.completionTokens.coerceAtLeast(0L),
+                        reportedCostUsd = usage.cost?.takeIf { it.isFinite() && it >= 0.0 },
+                    )
+                } else {
+                    parsed
+                }
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
@@ -151,6 +163,7 @@ class OpenAiCompatibleChatAgentProvider(
         when (providerId.trim()) {
             "grok_voice" -> "https://api.x.ai/v1/chat/completions"
             "openai_realtime" -> "https://api.openai.com/v1/chat/completions"
+            "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
             else -> null
         }
 
@@ -170,6 +183,16 @@ class OpenAiCompatibleChatAgentProvider(
     @Serializable
     private data class CompletionResponse(
         val choices: List<CompletionChoice> = emptyList(),
+        val usage: CompletionUsage? = null,
+    )
+
+    @Serializable
+    private data class CompletionUsage(
+        @SerialName("prompt_tokens")
+        val promptTokens: Long = 0L,
+        @SerialName("completion_tokens")
+        val completionTokens: Long = 0L,
+        val cost: Double? = null,
     )
 
     @Serializable

@@ -2,6 +2,7 @@ package de.franzsw.ststutor.livetutor.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.SessionSummarizer
 import de.franzsw.ststutor.livetutor.domain.SessionSummary
@@ -57,6 +58,7 @@ class LiveTutorViewModel(
         val isGenerating: Boolean = false,
         val hasSavedCurrentSession: Boolean = false,
         val errorMessage: String? = null,
+        val lastSummaryUsage: UsageMetrics? = null,
     )
 
     private val dismissedIssueIds = MutableStateFlow<Set<String>>(emptySet())
@@ -72,8 +74,8 @@ class LiveTutorViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     private val settingsWithDailyUsage = settingsPort.observeSettings()
         .flatMapLatest { settings ->
-            val usageFlow = usagePort?.observeDailyUsageSeconds(settings.modelName) ?: flowOf(0L)
-            usageFlow.map { dailySeconds -> settings to dailySeconds }
+            val usageFlow = usagePort?.observeDailyUsage(settings.modelName) ?: flowOf(UsageMetrics())
+            usageFlow.map { dailyUsage -> settings to dailyUsage }
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -112,11 +114,11 @@ class LiveTutorViewModel(
             dismissedIssueIds,
             activeVocabularyBanner,
             permissionState,
-        ) { sessionState, (settings, dailySeconds), dismissedIds, banner, permission ->
+        ) { sessionState, (settings, dailyUsage), dismissedIds, banner, permission ->
             CoreUiContext(
                 sessionState = sessionState,
                 settings = settings,
-                dailySeconds = dailySeconds,
+                dailyUsage = dailyUsage,
                 dismissedIds = dismissedIds,
                 banner = banner,
                 permission = permission,
@@ -143,7 +145,9 @@ class LiveTutorViewModel(
             userLanguage = settings.userLanguage,
             cefrLevelCode = settings.cefrLevelCode,
             modelName = settings.modelName,
-            dailyUsageSeconds = core.dailySeconds,
+            dailyUsageSeconds = core.dailyUsage.seconds,
+            dailyUsage = core.dailyUsage,
+            liveSessionUsage = sessionState.sessionUsage,
             isConfigured = isConfigured,
             includeVocabularyInSession = settings.includeVocabularyInSession,
             useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
@@ -161,6 +165,7 @@ class LiveTutorViewModel(
             showSummarizeSession = showSummarize,
             isSummarizing = isFinalizingOrGenerating,
             summarizationError = sumLocal.errorMessage,
+            lastSummaryUsage = sumLocal.lastSummaryUsage,
             savedSummaries = summaryContext.savedSummaries,
             selectedPreviousSummary = effectiveSelectedSummary,
             isPreviousSessionSheetVisible = summaryContext.isPreviousSessionSheetVisible,
@@ -174,7 +179,7 @@ class LiveTutorViewModel(
     private data class CoreUiContext(
         val sessionState: TutorSessionUiState,
         val settings: TutorSessionSettings,
-        val dailySeconds: Long,
+        val dailyUsage: UsageMetrics,
         val dismissedIds: Set<String>,
         val banner: VocabularyActivityNotification?,
         val permission: PermissionBannerState,
@@ -356,6 +361,7 @@ class LiveTutorViewModel(
                         isGenerating = false,
                         hasSavedCurrentSession = true,
                         errorMessage = null,
+                        lastSummaryUsage = content.usage,
                     )
                 },
                 onFailure = { error ->

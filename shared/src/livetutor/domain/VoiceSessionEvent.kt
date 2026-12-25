@@ -33,6 +33,14 @@ sealed interface VoiceSessionEvent {
         val text: String,
     ) : VoiceSessionEvent
 
+    data class UsageReported(
+        val inputTokens: Long = 0L,
+        val outputTokens: Long = 0L,
+        val audioInputTokens: Long = 0L,
+        val audioOutputTokens: Long = 0L,
+        val costUsd: Double? = null,
+    ) : VoiceSessionEvent
+
     data class Error(
         val message: String,
         val isRecoverable: Boolean = true,

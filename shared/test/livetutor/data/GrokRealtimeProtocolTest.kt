@@ -270,4 +270,34 @@ class GrokRealtimeProtocolTest {
         assertEquals(TranscriptRole.ASSISTANT, assistantAliasTranscript.role)
         assertEquals("Miről beszélgessünk?", assistantAliasTranscript.transcript)
     }
+
+    @Test
+    fun parsesResponseDoneUsageAndIgnoresMissingUsage() {
+        val withUsage = assertIs<GrokServerEvent.ResponseDone>(
+            parseGrokServerEvent(
+                """
+                {
+                  "type": "response.done",
+                  "response": {
+                    "id": "resp_1",
+                    "usage": {
+                      "input_tokens": 120,
+                      "output_tokens": 80
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+        val usage = withUsage.usage!!
+        assertEquals(120L, usage.inputTokens)
+        assertEquals(80L, usage.outputTokens)
+        assertEquals(0L, usage.audioInputTokens)
+        assertEquals(0L, usage.audioOutputTokens)
+
+        val withoutUsage = assertIs<GrokServerEvent.ResponseDone>(
+            parseGrokServerEvent("""{"type":"response.done"}"""),
+        )
+        kotlin.test.assertNull(withoutUsage.usage)
+    }
 }

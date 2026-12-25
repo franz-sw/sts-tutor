@@ -1,7 +1,10 @@
 package de.franzsw.ststutor.settings.data
 
+import de.franzsw.ststutor.core.pricing.ModelPricing
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.CustomModel
+import de.franzsw.ststutor.settings.domain.ModelRole
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.ProviderCatalog
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
@@ -24,9 +27,11 @@ class SettingsRepositoryImplTest {
         private val state = MutableStateFlow(AppSettings())
         private val history = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
         private val chatHistory = MutableStateFlow<List<PromptHistoryEntry>>(emptyList())
+        private val customModelsState = MutableStateFlow<List<CustomModel>>(emptyList())
         override val settings: Flow<AppSettings> = state
         override val promptHistory: Flow<List<PromptHistoryEntry>> = history
         override val chatPromptHistory: Flow<List<PromptHistoryEntry>> = chatHistory
+        override val customModels: Flow<List<CustomModel>> = customModelsState
 
         override suspend fun updateTargetLanguage(language: String) {
             state.update { it.copy(targetLanguage = language) }
@@ -130,6 +135,10 @@ class SettingsRepositoryImplTest {
 
         override suspend fun saveChatPromptHistory(entries: List<PromptHistoryEntry>) {
             chatHistory.value = entries
+        }
+
+        override suspend fun saveCustomModels(models: List<CustomModel>) {
+            customModelsState.value = models
         }
     }
 
@@ -412,5 +421,43 @@ class SettingsRepositoryImplTest {
         assertEquals("Be concise.", state.settings.chatAdditionalSystemPrompt)
         assertEquals(listOf("Be concise."), repository.chatPromptHistory.first().map { it.text })
         assertTrue(repository.promptHistory.first().isEmpty())
+    }
+
+    @Test
+    fun customModelsSaveUpdateAndDeleteScopedByProviderAndRole() = runTest {
+        val repository = SettingsRepositoryImpl(
+            localDataSource = FakeSettingsLocalDataSource(),
+            credentialStore = FakeSecureCredentialStore(),
+        )
+
+        val voiceModel = CustomModel(
+            id = "custom/voice-1",
+            displayName = "Custom Voice",
+            providerId = "openrouter",
+            role = ModelRole.VOICE,
+            pricing = ModelPricing(perMinuteUsd = 0.04),
+        )
+        val agentModel = CustomModel(
+            id = "custom/agent-1",
+            displayName = "Custom Agent",
+            providerId = "openrouter",
+            role = ModelRole.CHAT_AGENT,
+            pricing = ModelPricing(inputUsdPer1M = 1.5, outputUsdPer1M = 4.5),
+        )
+
+        repository.saveCustomModel(voiceModel)
+        repository.saveCustomModel(agentModel)
+        assertEquals(2, repository.customModels.first().size)
+
+        // Updating same (providerId, role, id) replaces previous entry
+        repository.saveCustomModel(voiceModel.copy(displayName = "Custom Voice v2"))
+        val updated = repository.customModels.first()
+        assertEquals(2, updated.size)
+        assertEquals("Custom Voice v2", updated.first { it.id == "custom/voice-1" }.displayName)
+
+        // Deleting one leaves the other intact
+        repository.deleteCustomModel(providerId = "openrouter", role = ModelRole.VOICE, modelId = "custom/voice-1")
+        val remaining = repository.customModels.first()
+        assertEquals(listOf("custom/agent-1"), remaining.map { it.id })
     }
 }

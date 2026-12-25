@@ -1,5 +1,8 @@
 package de.franzsw.ststutor.core.di
 
+import de.franzsw.ststutor.core.pricing.BuiltInModelRates
+import de.franzsw.ststutor.core.pricing.InMemoryOpenRouterModelCache
+import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
 import de.franzsw.ststutor.livetutor.domain.ModelOption
 import de.franzsw.ststutor.livetutor.domain.RealtimeVoiceSession
@@ -7,10 +10,21 @@ import de.franzsw.ststutor.livetutor.domain.SpeechToSpeechProvider
 import de.franzsw.ststutor.livetutor.domain.ToolCallResult
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionEvent
+import de.franzsw.ststutor.settings.domain.ModelRole
+import de.franzsw.ststutor.settings.domain.SecureCredentialStore
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -60,8 +74,16 @@ class RegistryProviderCatalogTest {
         )
         assertEquals(
             listOf(
-                de.franzsw.ststutor.settings.domain.ProviderModelOption(id = "grok-voice-3.0", displayName = "Grok Voice 3.0"),
-                de.franzsw.ststutor.settings.domain.ProviderModelOption(id = "grok-voice-latest", displayName = "Grok Voice (Latest)"),
+                de.franzsw.ststutor.settings.domain.ProviderModelOption(
+                    id = "grok-voice-3.0",
+                    displayName = "Grok Voice 3.0",
+                    pricing = BuiltInModelRates.lookup("grok-voice-3.0"),
+                ),
+                de.franzsw.ststutor.settings.domain.ProviderModelOption(
+                    id = "grok-voice-latest",
+                    displayName = "Grok Voice (Latest)",
+                    pricing = BuiltInModelRates.lookup("grok-voice-latest"),
+                ),
             ),
             catalog.modelsForProvider("grok_voice"),
         )
@@ -125,8 +147,73 @@ class RegistryProviderCatalogTest {
         )
         assertEquals("elevenlabs/eleven-flash-v2.5", catalog.defaultChatTtsModelNameForProvider("openrouter"))
 
-        assertEquals(listOf("grok_voice"), catalog.availableChatAgentProviders().map { it.id })
+        assertEquals(listOf("grok_voice", "openrouter"), catalog.availableChatAgentProviders().map { it.id })
         assertEquals(listOf("grok-4.7", "grok-4.6"), catalog.chatAgentModelsForProvider("grok_voice").map { it.id })
         assertEquals("grok-4.7", catalog.defaultChatAgentModelNameForProvider("grok_voice"))
+    }
+
+    @Test
+    fun searchModelsQueriesOpenRouterAndOpenAiWhenKeyedAndFallsBackLocally() = runTest {
+        val engine = MockEngine { request ->
+            val url = request.url.toString()
+            when {
+                url.startsWith("https://openrouter.ai/api/v1/models") -> respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": "anthropic/claude-sonnet-4",
+                              "name": "Claude Sonnet 4",
+                              "pricing": {"prompt": "0.000003", "completion": "0.000015"}
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+                url == "https://api.openai.com/v1/models" -> respond(
+                    content = """{"data":[{"id":"gpt-realtime-2.1"},{"id":"gpt-4o-realtime-preview"}]}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+                else -> respond(content = "Not Found", status = HttpStatusCode.NotFound)
+            }
+        }
+        val httpClient = HttpClient(engine)
+        val openRouterClient = OpenRouterModelCatalogClient(httpClient, InMemoryOpenRouterModelCache())
+        val credentialStore = object : SecureCredentialStore {
+            override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
+            override suspend fun getApiKey(providerId: String): String? =
+                if (providerId == "openai_realtime") "oa-key" else null
+            override suspend fun hasApiKey(providerId: String): Boolean = providerId == "openai_realtime"
+            override suspend fun clearApiKey(providerId: String) = Unit
+            override fun observeHasKey(providerId: String): Flow<Boolean> = flowOf(providerId == "openai_realtime")
+        }
+        val openAiStub = StubProvider(
+            id = "openai_realtime",
+            displayName = "OpenAI",
+            supportedModels = listOf(ModelOption("gpt-realtime-2.1", "GPT Realtime 2.1")),
+            defaultModelName = "gpt-realtime-2.1",
+            supportedSummarizationModels = listOf(ModelOption("gpt-5.4-mini", "GPT-5.4 Mini")),
+            defaultSummarizationModelName = "gpt-5.4-mini",
+        )
+        val catalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(grokStub(), openAiStub)),
+            openRouterCatalogClient = openRouterClient,
+            httpClient = httpClient,
+            credentialStore = credentialStore,
+        )
+
+        val openRouterResults = catalog.searchModels("openrouter", ModelRole.CHAT_AGENT, "claude").getOrThrow()
+        assertEquals(listOf("anthropic/claude-sonnet-4"), openRouterResults.map { it.id })
+        assertNotNull(openRouterResults.single().pricing)
+
+        val openAiResults = catalog.searchModels("openai_realtime", ModelRole.VOICE, "4o").getOrThrow()
+        assertEquals(listOf("gpt-4o-realtime-preview"), openAiResults.map { it.id })
+
+        // Unkeyed grok_voice falls back to local filtering
+        val grokResults = catalog.searchModels("grok_voice", ModelRole.VOICE, "latest").getOrThrow()
+        assertEquals(listOf("grok-voice-latest"), grokResults.map { it.id })
     }
 }

@@ -6,6 +6,7 @@ interface SettingsRepository {
     val settingsState: Flow<SettingsState>
     val promptHistory: Flow<List<PromptHistoryEntry>>
     val chatPromptHistory: Flow<List<PromptHistoryEntry>>
+    val customModels: Flow<List<CustomModel>>
 
     suspend fun updateTargetLanguage(language: String)
     suspend fun updateUserLanguage(language: String)
@@ -38,4 +39,6 @@ interface SettingsRepository {
     suspend fun resetChatAdditionalSystemPrompt()
     suspend fun recordChatPromptHistory(text: String)
     suspend fun deleteChatPromptHistoryEntry(id: String)
+    suspend fun saveCustomModel(model: CustomModel)
+    suspend fun deleteCustomModel(providerId: String, role: ModelRole, modelId: String)
 }

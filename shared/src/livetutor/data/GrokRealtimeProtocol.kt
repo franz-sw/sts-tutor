@@ -5,6 +5,7 @@ import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
 import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
+import de.franzsw.ststutor.livetutor.domain.VoiceSessionEvent
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -121,6 +122,52 @@ internal data class GrokResponseDonePayload(
     val type: String = "",
     @SerialName("response_id")
     val responseId: String? = null,
+    val response: GrokResponseBody? = null,
+)
+
+@Serializable
+internal data class GrokResponseBody(
+    val id: String? = null,
+    val usage: GrokResponseUsage? = null,
+)
+
+@Serializable
+internal data class GrokResponseUsage(
+    @SerialName("input_tokens")
+    val inputTokens: Long = 0L,
+    @SerialName("output_tokens")
+    val outputTokens: Long = 0L,
+    @SerialName("input_token_details")
+    val inputTokenDetails: GrokTokenDetails? = null,
+    @SerialName("output_token_details")
+    val outputTokenDetails: GrokTokenDetails? = null,
+    val cost: Double? = null,
+) {
+    fun toUsageReported(): VoiceSessionEvent.UsageReported? {
+        val audioIn = (inputTokenDetails?.audioTokens ?: 0L).coerceAtLeast(0L)
+        val textIn = (inputTokenDetails?.textTokens ?: (inputTokens - audioIn)).coerceAtLeast(0L)
+        val audioOut = (outputTokenDetails?.audioTokens ?: 0L).coerceAtLeast(0L)
+        val textOut = (outputTokenDetails?.textTokens ?: (outputTokens - audioOut)).coerceAtLeast(0L)
+        val validCost = cost?.takeIf { it.isFinite() && it >= 0.0 }
+        if (textIn == 0L && textOut == 0L && audioIn == 0L && audioOut == 0L && validCost == null) {
+            return null
+        }
+        return VoiceSessionEvent.UsageReported(
+            inputTokens = textIn,
+            outputTokens = textOut,
+            audioInputTokens = audioIn,
+            audioOutputTokens = audioOut,
+            costUsd = validCost,
+        )
+    }
+}
+
+@Serializable
+internal data class GrokTokenDetails(
+    @SerialName("text_tokens")
+    val textTokens: Long? = null,
+    @SerialName("audio_tokens")
+    val audioTokens: Long? = null,
 )
 
 @Serializable
@@ -165,7 +212,9 @@ internal sealed interface GrokServerEvent {
         val responseId: String? = null,
     ) : GrokServerEvent
 
-    data object ResponseDone : GrokServerEvent
+    data class ResponseDone(
+        val usage: VoiceSessionEvent.UsageReported? = null,
+    ) : GrokServerEvent
 
     data object SpeechStarted : GrokServerEvent
 
@@ -213,7 +262,10 @@ internal fun parseGrokServerEvent(rawJson: String): GrokServerEvent {
             GrokServerEvent.AudioDone(responseId = payload.responseId)
         }
 
-        "response.done" -> GrokServerEvent.ResponseDone
+        "response.done" -> {
+            val payload = grokJson.decodeFromString<GrokResponseDonePayload>(rawJson)
+            GrokServerEvent.ResponseDone(usage = payload.response?.usage?.toUsageReported())
+        }
         "input_audio_buffer.speech_started" -> GrokServerEvent.SpeechStarted
         "input_audio_buffer.speech_stopped" -> GrokServerEvent.SpeechStopped
 

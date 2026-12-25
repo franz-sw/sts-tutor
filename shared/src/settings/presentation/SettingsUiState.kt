@@ -3,9 +3,39 @@ package de.franzsw.ststutor.settings.presentation
 import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.CustomModel
+import de.franzsw.ststutor.settings.domain.ModelRole
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
 import de.franzsw.ststutor.settings.domain.ProviderOption
+
+data class UsageCellProjection(
+    val primaryUnits: String,
+    val costUsd: String,
+)
+
+data class StatsModelRow(
+    val label: String,
+    val today: UsageCellProjection,
+    val month: UsageCellProjection,
+    val total: UsageCellProjection,
+)
+
+data class SettingsStatsProjection(
+    val liveStsRows: List<StatsModelRow> = emptyList(),
+    val liveSummarizationRows: List<StatsModelRow> = emptyList(),
+    val chatSttRows: List<StatsModelRow> = emptyList(),
+    val chatTtsRows: List<StatsModelRow> = emptyList(),
+    val chatAgentRows: List<StatsModelRow> = emptyList(),
+    val totalStsRow: StatsModelRow? = null,
+    val totalTtsRow: StatsModelRow? = null,
+    val totalSttRow: StatsModelRow? = null,
+    val totalLlmRow: StatsModelRow? = null,
+) {
+    val hasLiveUsage: Boolean get() = liveStsRows.isNotEmpty() || liveSummarizationRows.isNotEmpty()
+    val hasChatUsage: Boolean get() = chatSttRows.isNotEmpty() || chatTtsRows.isNotEmpty() || chatAgentRows.isNotEmpty()
+    val hasTotalUsage: Boolean get() = totalStsRow != null || totalTtsRow != null || totalSttRow != null || totalLlmRow != null
+}
 
 enum class PromptEditorTab {
     LIVE,
@@ -68,6 +98,7 @@ data class SettingsUiState(
     val isSaving: Boolean = false,
     val isLoading: Boolean = true,
     val usageByModel: List<CategoryModelUsage> = emptyList(),
+    val statsProjection: SettingsStatsProjection = SettingsStatsProjection(),
     val selectedPromptTab: PromptEditorTab = PromptEditorTab.LIVE,
     val additionalSystemPrompt: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
     val additionalSystemPromptDraft: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
@@ -80,4 +111,15 @@ data class SettingsUiState(
     val summarizationSystemPrompt: String = AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
     val summarizationSystemPromptDraft: String = AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
     val isSavingSummarizationSystemPrompt: Boolean = false,
+    val customModels: List<CustomModel> = emptyList(),
+    val modelSearchQuery: String = "",
+    val modelSearchResults: List<ProviderModelOption> = emptyList(),
+    val isSearchingModels: Boolean = false,
+    val customModelDialogRole: ModelRole? = null,
+    val customModelIdDraft: String = "",
+    val customModelNameDraft: String = "",
+    val customModelInputRateDraft: String = "",
+    val customModelOutputRateDraft: String = "",
+    val customModelPerMinuteRateDraft: String = "",
+    val customModelPer1KCharsRateDraft: String = "",
 )

@@ -2,6 +2,7 @@ package de.franzsw.ststutor.settings.data
 
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.CustomModel
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import kotlinx.coroutines.flow.Flow
 
@@ -9,6 +10,7 @@ interface SettingsLocalDataSource {
     val settings: Flow<AppSettings>
     val promptHistory: Flow<List<PromptHistoryEntry>>
     val chatPromptHistory: Flow<List<PromptHistoryEntry>>
+    val customModels: Flow<List<CustomModel>>
 
     suspend fun updateTargetLanguage(language: String)
     suspend fun updateUserLanguage(language: String)
@@ -37,4 +39,5 @@ interface SettingsLocalDataSource {
     suspend fun updateChatAdditionalSystemPrompt(prompt: String)
     suspend fun resetChatAdditionalSystemPrompt()
     suspend fun saveChatPromptHistory(entries: List<PromptHistoryEntry>)
+    suspend fun saveCustomModels(models: List<CustomModel>)
 }

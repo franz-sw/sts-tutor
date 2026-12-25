@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
+import de.franzsw.ststutor.settings.domain.CustomModel
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -100,6 +101,18 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
         .map { prefs ->
             decodePromptHistory(prefs[KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT_HISTORY])
+        }
+
+    override val customModels: Flow<List<CustomModel>> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            decodeCustomModels(prefs[KEY_CUSTOM_MODELS])
         }
 
     override suspend fun updateTargetLanguage(language: String) {
@@ -258,6 +271,24 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun saveCustomModels(models: List<CustomModel>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CUSTOM_MODELS] = json.encodeToString(models)
+        }
+    }
+
+    private fun decodeCustomModels(raw: String?): List<CustomModel> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<CustomModel>>(raw)
+                .filter { it.id.isNotBlank() && it.providerId.isNotBlank() }
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+    }
+
     private fun decodePromptHistory(raw: String?): List<PromptHistoryEntry> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
@@ -294,5 +325,6 @@ class AndroidSettingsLocalDataSource internal constructor(
         val KEY_CHAT_SAVE_SESSION_PERMANENTLY = booleanPreferencesKey("chat_save_session_permanently")
         val KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("chat_additional_system_prompt")
         val KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT_HISTORY = stringPreferencesKey("chat_additional_system_prompt_history")
+        val KEY_CUSTOM_MODELS = stringPreferencesKey("custom_models")
     }
 }

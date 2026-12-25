@@ -1,6 +1,8 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 data class TutorSessionSettings(
     val targetLanguage: String,
@@ -66,5 +68,18 @@ interface TutorVocabularyPort {
 
 interface TutorUsagePort {
     fun observeDailyUsageSeconds(modelName: String): Flow<Long>
+    fun observeDailyUsage(modelName: String): Flow<UsageMetrics> =
+        observeDailyUsageSeconds(modelName).map { UsageMetrics(seconds = it) }
     suspend fun addUsage(modelName: String, seconds: Long)
+    suspend fun recordStsUsage(modelName: String, metrics: UsageMetrics) {
+        if (metrics.seconds > 0L) {
+            addUsage(modelName, metrics.seconds)
+        }
+    }
+    suspend fun computeStsCostUsd(
+        providerId: String,
+        modelName: String,
+        metrics: UsageMetrics,
+        reportedCostUsd: Double? = null,
+    ): Double? = null
 }

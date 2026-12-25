@@ -2,6 +2,7 @@ package de.franzsw.ststutor.settings.presentation
 
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguageOption
+import de.franzsw.ststutor.settings.domain.ModelRole
 
 sealed interface SettingsAction {
     data class SelectTargetLanguagePreset(val option: LanguageOption) : SettingsAction
@@ -89,6 +90,18 @@ sealed interface SettingsAction {
     data object SaveSummarizationSystemPrompt : SettingsAction
     data object ResetSummarizationSystemPrompt : SettingsAction
     data object ClearSummarizationSystemPrompt : SettingsAction
+
+    data class UpdateModelSearchQuery(val role: ModelRole, val query: String) : SettingsAction
+    data class OpenAddCustomModelDialog(val role: ModelRole) : SettingsAction
+    data object DismissAddCustomModelDialog : SettingsAction
+    data class UpdateCustomModelIdDraft(val value: String) : SettingsAction
+    data class UpdateCustomModelNameDraft(val value: String) : SettingsAction
+    data class UpdateCustomModelInputRateDraft(val value: String) : SettingsAction
+    data class UpdateCustomModelOutputRateDraft(val value: String) : SettingsAction
+    data class UpdateCustomModelPerMinuteRateDraft(val value: String) : SettingsAction
+    data class UpdateCustomModelPer1KCharsRateDraft(val value: String) : SettingsAction
+    data object SaveCustomModel : SettingsAction
+    data class DeleteCustomModel(val providerId: String, val role: ModelRole, val modelId: String) : SettingsAction
 
     data object DismissFeedback : SettingsAction
 }

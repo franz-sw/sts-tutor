@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.settings.domain
 
+import de.franzsw.ststutor.core.pricing.ModelPricing
+
 data class ProviderOption(
     val id: String,
     val displayName: String,
@@ -8,6 +10,8 @@ data class ProviderOption(
 data class ProviderModelOption(
     val id: String,
     val displayName: String,
+    val pricing: ModelPricing? = null,
+    val isCustom: Boolean = false,
 )
 
 interface ProviderCatalog {
@@ -42,4 +46,31 @@ interface ProviderCatalog {
 
     fun defaultChatAgentModelNameForProvider(providerId: String): String? =
         defaultSummarizationModelNameForProvider(providerId)
+
+    fun localModelsFor(providerId: String, role: ModelRole): List<ProviderModelOption> =
+        when (role) {
+            ModelRole.VOICE -> modelsForProvider(providerId)
+            ModelRole.SUMMARIZATION -> summarizationModelsForProvider(providerId)
+            ModelRole.CHAT_STT -> chatSttModelsForProvider(providerId)
+            ModelRole.CHAT_TTS -> chatTtsModelsForProvider(providerId)
+            ModelRole.CHAT_AGENT -> chatAgentModelsForProvider(providerId)
+        }
+
+    suspend fun searchModels(
+        providerId: String,
+        role: ModelRole,
+        query: String,
+    ): Result<List<ProviderModelOption>> {
+        val normalized = query.trim().lowercase()
+        val local = localModelsFor(providerId, role)
+        val filtered = if (normalized.isEmpty()) {
+            local
+        } else {
+            local.filter {
+                it.id.lowercase().contains(normalized) ||
+                    it.displayName.lowercase().contains(normalized)
+            }
+        }
+        return Result.success(filtered)
+    }
 }

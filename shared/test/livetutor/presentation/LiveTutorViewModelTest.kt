@@ -492,6 +492,70 @@ class LiveTutorViewModelTest {
         collectorJob.cancel()
     }
 
+    @Test
+    fun liveSessionUsageAndSummaryUsageUpdateUiState() = runTest {
+        val settingsFlow = MutableStateFlow(defaultSettings())
+        val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
+        val audio = FakeAudioController()
+        val summarizer = object : SessionSummarizer {
+            override suspend fun summarize(
+                transcript: List<TranscriptTurn>,
+                targetLanguage: String,
+                providerId: String,
+                modelName: String,
+                apiKey: String,
+                summarizationSystemPrompt: String,
+            ) = Result.success(
+                SessionSummaryContent(
+                    topic = "Coffee",
+                    summary = "Ordered coffee.",
+                    usage = de.franzsw.ststutor.core.usage.domain.UsageMetrics(
+                        inputTokens = 1000L,
+                        outputTokens = 240L,
+                        costUsd = 0.0021,
+                    ),
+                ),
+            )
+        }
+        val summaryRepository = FakeSessionSummaryRepository()
+        val viewModel = createViewModel(
+            settingsFlow = settingsFlow,
+            provider = provider,
+            audio = audio,
+            summaryRepository = summaryRepository,
+            sessionSummarizer = summarizer,
+        )
+        val collectorJob = backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onAction(LiveTutorAction.StartSession)
+        advanceUntilIdle()
+        val session = provider.createdSessions.single()
+        session.emitEvent(
+            VoiceSessionEvent.UsageReported(
+                inputTokens = 100L,
+                outputTokens = 50L,
+                costUsd = 0.003,
+            ),
+        )
+        session.emitEvent(VoiceSessionEvent.TranscriptReceived(TranscriptRole.USER, "Hola"))
+        advanceUntilIdle()
+
+        assertEquals(150L, viewModel.uiState.value.liveSessionUsage.totalTokens)
+        assertEquals(0.003, viewModel.uiState.value.liveSessionUsage.costUsd, 1e-9)
+
+        viewModel.onAction(LiveTutorAction.EndSession)
+        advanceUntilIdle()
+        viewModel.onAction(LiveTutorAction.SummarizeSession)
+        advanceUntilIdle()
+
+        val summaryUsage = viewModel.uiState.value.lastSummaryUsage!!
+        assertEquals(1240L, summaryUsage.totalTokens)
+        assertEquals(0.0021, summaryUsage.costUsd, 1e-9)
+
+        collectorJob.cancel()
+    }
+
     private fun TestScope.createViewModel(
         settingsFlow: MutableStateFlow<TutorSessionSettings>,
         provider: FakeSpeechToSpeechProvider,

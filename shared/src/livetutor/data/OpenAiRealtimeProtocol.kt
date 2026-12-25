@@ -5,6 +5,7 @@ import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
 import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.VoiceSessionConfig
+import de.franzsw.ststutor.livetutor.domain.VoiceSessionEvent
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -131,6 +132,52 @@ internal data class OpenAiResponseDonePayload(
     val type: String = "",
     @SerialName("response_id")
     val responseId: String? = null,
+    val response: OpenAiResponseBody? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseBody(
+    val id: String? = null,
+    val usage: OpenAiResponseUsage? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseUsage(
+    @SerialName("input_tokens")
+    val inputTokens: Long = 0L,
+    @SerialName("output_tokens")
+    val outputTokens: Long = 0L,
+    @SerialName("input_token_details")
+    val inputTokenDetails: OpenAiTokenDetails? = null,
+    @SerialName("output_token_details")
+    val outputTokenDetails: OpenAiTokenDetails? = null,
+    val cost: Double? = null,
+) {
+    fun toUsageReported(): VoiceSessionEvent.UsageReported? {
+        val audioIn = (inputTokenDetails?.audioTokens ?: 0L).coerceAtLeast(0L)
+        val textIn = (inputTokenDetails?.textTokens ?: (inputTokens - audioIn)).coerceAtLeast(0L)
+        val audioOut = (outputTokenDetails?.audioTokens ?: 0L).coerceAtLeast(0L)
+        val textOut = (outputTokenDetails?.textTokens ?: (outputTokens - audioOut)).coerceAtLeast(0L)
+        val validCost = cost?.takeIf { it.isFinite() && it >= 0.0 }
+        if (textIn == 0L && textOut == 0L && audioIn == 0L && audioOut == 0L && validCost == null) {
+            return null
+        }
+        return VoiceSessionEvent.UsageReported(
+            inputTokens = textIn,
+            outputTokens = textOut,
+            audioInputTokens = audioIn,
+            audioOutputTokens = audioOut,
+            costUsd = validCost,
+        )
+    }
+}
+
+@Serializable
+internal data class OpenAiTokenDetails(
+    @SerialName("text_tokens")
+    val textTokens: Long? = null,
+    @SerialName("audio_tokens")
+    val audioTokens: Long? = null,
 )
 
 @Serializable
@@ -175,7 +222,9 @@ internal sealed interface OpenAiServerEvent {
         val responseId: String? = null,
     ) : OpenAiServerEvent
 
-    data object ResponseDone : OpenAiServerEvent
+    data class ResponseDone(
+        val usage: VoiceSessionEvent.UsageReported? = null,
+    ) : OpenAiServerEvent
 
     data object SpeechStarted : OpenAiServerEvent
 
@@ -223,7 +272,10 @@ internal fun parseOpenAiServerEvent(rawJson: String): OpenAiServerEvent {
             OpenAiServerEvent.AudioDone(responseId = payload.responseId)
         }
 
-        "response.done" -> OpenAiServerEvent.ResponseDone
+        "response.done" -> {
+            val payload = openAiJson.decodeFromString<OpenAiResponseDonePayload>(rawJson)
+            OpenAiServerEvent.ResponseDone(usage = payload.response?.usage?.toUsageReported())
+        }
         "input_audio_buffer.speech_started" -> OpenAiServerEvent.SpeechStarted
         "input_audio_buffer.speech_stopped" -> OpenAiServerEvent.SpeechStopped
 

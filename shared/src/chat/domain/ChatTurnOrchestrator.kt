@@ -1,5 +1,8 @@
 package de.franzsw.ststutor.chat.domain
 
+import de.franzsw.ststutor.core.pricing.CostCalculator
+import de.franzsw.ststutor.core.usage.domain.UsageCategory
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlin.time.Clock
 
 class ChatTurnOrchestrator(
@@ -10,6 +13,7 @@ class ChatTurnOrchestrator(
     private val vocabularyPort: ChatVocabularyPort,
     private val sessionRepository: ChatSessionRepository,
     private val audioStorage: ChatAudioStorage,
+    private val usagePort: ChatUsagePort? = null,
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
 
@@ -64,6 +68,25 @@ class ChatTurnOrchestrator(
             )
             onUserMessageCreated(userMessage)
 
+            val sttSeconds = if (recordedClip.durationMs > 0L) {
+                ((recordedClip.durationMs + 999L) / 1000L).coerceAtLeast(1L)
+            } else {
+                0L
+            }
+            val sttUsage = if (sttSeconds > 0L) {
+                val rawStt = UsageMetrics(seconds = sttSeconds)
+                usagePort?.computeAndRecord(
+                    category = UsageCategory.STT,
+                    providerId = settings.sttProviderId,
+                    modelName = settings.sttModelName,
+                    metrics = rawStt,
+                ) ?: rawStt.copy(
+                    costUsd = CostCalculator.calculateCostUsd(settings.sttModelName, rawStt) ?: 0.0,
+                )
+            } else {
+                null
+            }
+
             runAgentAndTts(
                 session = session,
                 isPermanent = isPermanent,
@@ -71,6 +94,7 @@ class ChatTurnOrchestrator(
                 userText = transcript,
                 agentMessageId = agentMessageId,
                 settings = settings,
+                sttUsage = sttUsage,
                 onStageChanged = onStageChanged,
             )
         } finally {
@@ -159,6 +183,7 @@ class ChatTurnOrchestrator(
         userText: String,
         agentMessageId: String,
         settings: ChatSettings,
+        sttUsage: UsageMetrics? = null,
         onStageChanged: (ChatTurnStage) -> Unit,
     ): Result<ChatMessage> {
         val agentApiKey = settings.agentApiKey?.trim().orEmpty()
@@ -192,6 +217,28 @@ class ChatTurnOrchestrator(
             return Result.failure(error)
         }
 
+        val agentRaw = UsageMetrics(
+            inputTokens = agentResponse.inputTokens,
+            outputTokens = agentResponse.outputTokens,
+        )
+        val agentUsage = if (!agentRaw.isZero || agentResponse.reportedCostUsd != null) {
+            usagePort?.computeAndRecord(
+                category = UsageCategory.CHAT_AGENT,
+                providerId = settings.agentProviderId,
+                modelName = settings.agentModelName,
+                metrics = agentRaw,
+                reportedCostUsd = agentResponse.reportedCostUsd,
+            ) ?: agentRaw.copy(
+                costUsd = CostCalculator.calculateCostUsd(
+                    modelId = settings.agentModelName,
+                    metrics = agentRaw,
+                    reportedCostUsd = agentResponse.reportedCostUsd,
+                ) ?: 0.0,
+            )
+        } else {
+            null
+        }
+
         onStageChanged(ChatTurnStage.SYNTHESIZING)
         val mp3Bytes = ttsProvider.synthesize(
             text = agentResponse.reply,
@@ -201,6 +248,21 @@ class ChatTurnOrchestrator(
             apiKey = ttsApiKey,
         ).getOrElse { error ->
             return Result.failure(error)
+        }
+
+        val ttsChars = agentResponse.reply.length.toLong()
+        val ttsUsage = if (ttsChars > 0L) {
+            val ttsRaw = UsageMetrics(characters = ttsChars)
+            usagePort?.computeAndRecord(
+                category = UsageCategory.TTS,
+                providerId = settings.ttsProviderId,
+                modelName = settings.ttsModelName,
+                metrics = ttsRaw,
+            ) ?: ttsRaw.copy(
+                costUsd = CostCalculator.calculateCostUsd(settings.ttsModelName, ttsRaw) ?: 0.0,
+            )
+        } else {
+            null
         }
 
         val audioPath = audioStorage.saveAgentAudio(
@@ -220,6 +282,11 @@ class ChatTurnOrchestrator(
             audioPath = audioPath,
             audioDurationMs = null,
             createdAtEpochMs = agentCreatedAt,
+            turnUsage = ChatTurnUsage(
+                stt = sttUsage,
+                agent = agentUsage,
+                tts = ttsUsage,
+            ),
         )
 
         if (isPermanent) {
