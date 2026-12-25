@@ -6,20 +6,28 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,9 +37,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,12 +61,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,11 +98,9 @@ import de.franzsw.ststutor.core.presentation.design_system.components.ErrorCard
 import de.franzsw.ststutor.core.presentation.design_system.components.HintCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
 import de.franzsw.ststutor.core.presentation.navigation.ChatRoute
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
-import kotlin.math.abs
 import kotlin.time.Instant
 
 fun EntryProviderScope<NavKey>.chatEntries(
@@ -367,6 +391,7 @@ private fun ChatConversationContent(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
@@ -374,103 +399,119 @@ private fun ChatConversationContent(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(onClick = { onAction(ChatAction.ExitActiveSession) }) {
-                    Text("← Back")
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = session.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${state.targetLanguage.uppercase()} · ${state.cefrLevelCode}" +
-                            if (state.isActiveSessionPermanent) " · Saved" else " · Ephemeral",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                ChatHeaderUsageChip(
-                    sessionTokens = state.sessionUsage.totalTokens,
-                    sessionCostUsd = state.sessionUsage.costUsd,
-                    dailyCostUsd = state.dailyUsage.costUsd,
-                )
-            }
-        }
-
-        if (!state.isReadyForChat) {
-            Box(modifier = Modifier.padding(12.dp)) {
-                ChatSetupRequiredBanner(onNavigateToSettings = onNavigateToSettings)
-            }
-        }
-
-        if (state.turnStage != ChatTurnStage.IDLE) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = when (state.turnStage) {
-                        ChatTurnStage.TRANSCRIBING -> "Transcribing..."
-                        ChatTurnStage.THINKING -> "Thinking..."
-                        ChatTurnStage.SYNTHESIZING -> "Generating audio..."
-                        ChatTurnStage.IDLE -> ""
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-
-        LazyColumn(
-            state = listState,
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxWidth()
+                .pointerInput(state.isKeyboardInputVisible) {
+                    if (state.isKeyboardInputVisible) {
+                        detectTapGestures {
+                            focusManager.clearFocus()
+                        }
+                    }
+                },
         ) {
-            if (state.messages.isEmpty()) {
-                item {
-                    Text(
-                        text = "Tap or hold Talk to send a voice message, or tap Keyboard to type.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
+            Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(onClick = { onAction(ChatAction.ExitActiveSession) }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = session.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${state.targetLanguage.uppercase()} · ${state.cefrLevelCode}" +
+                                if (state.isActiveSessionPermanent) " · Saved" else " · Ephemeral",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ChatHeaderUsageChip(
+                        sessionTokens = state.sessionUsage.totalTokens,
+                        sessionCostUsd = state.sessionUsage.costUsd,
+                        dailyCostUsd = state.dailyUsage.costUsd,
                     )
                 }
-            } else {
-                items(state.messages, key = { it.id }) { message ->
-                    ChatMessageBubbleRow(
-                        message = message,
-                        playbackState = state.playbackState,
-                        isTranscriptExpanded = message.id in state.expandedTranscriptIds,
-                        onTogglePlayPause = {
-                            val path = message.audioPath ?: return@ChatMessageBubbleRow
-                            onAction(ChatAction.TogglePlayPause(message.id, path))
+            }
+
+            if (!state.isReadyForChat) {
+                Box(modifier = Modifier.padding(12.dp)) {
+                    ChatSetupRequiredBanner(onNavigateToSettings = onNavigateToSettings)
+                }
+            }
+
+            if (state.turnStage != ChatTurnStage.IDLE) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = when (state.turnStage) {
+                            ChatTurnStage.TRANSCRIBING -> "Transcribing..."
+                            ChatTurnStage.THINKING -> "Thinking..."
+                            ChatTurnStage.SYNTHESIZING -> "Generating audio..."
+                            ChatTurnStage.IDLE -> ""
                         },
-                        onLongPressAudio = {
-                            onAction(ChatAction.ToggleTranscriptExpanded(message.id))
-                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.messages.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Tap Talk to send a voice message, or tap Keyboard to type.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                } else {
+                    items(state.messages, key = { it.id }) { message ->
+                        ChatMessageBubbleRow(
+                            message = message,
+                            playbackState = state.playbackState,
+                            isTranscriptExpanded = message.id in state.expandedTranscriptIds,
+                            onTogglePlayPause = {
+                                val path = message.audioPath ?: return@ChatMessageBubbleRow
+                                onAction(ChatAction.TogglePlayPause(message.id, path))
+                            },
+                            onLongPressAudio = {
+                                onAction(ChatAction.ToggleTranscriptExpanded(message.id))
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -761,6 +802,7 @@ private fun AgentCorrectionsSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatInputBottomBar(
     state: ChatUiState,
@@ -770,57 +812,61 @@ private fun ChatInputBottomBar(
 ) {
     val isBusy = state.turnStage != ChatTurnStage.IDLE
     val canInteract = state.isReadyForChat && !isBusy
+    val focusManager = LocalFocusManager.current
+    val hintLocales = remember(state.targetLanguage) {
+        val tag = state.targetLanguage.trim()
+        if (tag.isNotEmpty()) {
+            runCatching { LocaleList(tag) }.getOrDefault(LocaleList.Empty)
+        } else {
+            LocaleList.Empty
+        }
+    }
 
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-        when {
-            state.isRecording -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error),
-                        )
-                        Text(
-                            text = "Recording ${formatDuration(state.recordingElapsedMs)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { onAction(ChatAction.CancelRecording) }) {
-                            Text("Cancel")
-                        }
-                        AppActionButton(
-                            text = "Send",
-                            isLoading = false,
-                            onClick = { onAction(ChatAction.StopAndSendRecording) },
-                        )
-                    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = state.isKeyboardInputVisible && !state.isRecording,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = tween(durationMillis = 220),
+            ) + expandVertically(
+                expandFrom = Alignment.Bottom,
+                animationSpec = tween(durationMillis = 220),
+            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(durationMillis = 180),
+            ) + shrinkVertically(
+                shrinkTowards = Alignment.Bottom,
+                animationSpec = tween(durationMillis = 180),
+            ) + fadeOut(animationSpec = tween(durationMillis = 150)),
+        ) {
+            val focusRequester = remember { FocusRequester() }
+            val keyboardController = LocalSoftwareKeyboardController.current
+            var hasEverBeenFocused by remember { mutableStateOf(false) }
+            var hasImeOpened by remember { mutableStateOf(false) }
+            val isImeVisible = WindowInsets.isImeVisible
+
+            LaunchedEffect(Unit) {
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+
+            LaunchedEffect(isImeVisible) {
+                if (isImeVisible) {
+                    hasImeOpened = true
+                } else if (hasImeOpened) {
+                    focusManager.clearFocus()
                 }
             }
 
-            state.isKeyboardInputVisible -> {
+            Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    IconButton(onClick = { onAction(ChatAction.CloseKeyboardInput) }) {
-                        Text("✕", style = MaterialTheme.typography.titleMedium)
-                    }
                     OutlinedTextField(
                         value = state.textDraft,
                         onValueChange = { onAction(ChatAction.UpdateTextDraft(it)) },
@@ -828,95 +874,107 @@ private fun ChatInputBottomBar(
                         singleLine = false,
                         maxLines = 4,
                         enabled = canInteract,
-                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Send,
+                            hintLocales = hintLocales,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (canInteract && state.textDraft.isNotBlank()) {
+                                    onAction(ChatAction.SendTextMessage)
+                                }
+                            },
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    hasEverBeenFocused = true
+                                } else if (hasEverBeenFocused) {
+                                    keyboardController?.hide()
+                                    onAction(ChatAction.CloseKeyboardInput)
+                                }
+                            },
                     )
-                    AppActionButton(
-                        text = "Send",
-                        isLoading = false,
-                        enabled = canInteract && state.textDraft.isNotBlank(),
+                    FilledIconButton(
                         onClick = { onAction(ChatAction.SendTextMessage) },
-                    )
+                        enabled = canInteract && state.textDraft.isNotBlank(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send",
+                        )
+                    }
                 }
             }
+        }
 
-            else -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val talkModifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            if (canInteract) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                        )
-                        .pointerInput(canInteract, permissionState) {
-                            if (!canInteract) return@pointerInput
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                if (permissionState != ChatAudioPermissionState.Granted) {
-                                    onRequestPermission()
-                                    return@awaitEachGesture
-                                }
-
-                                val holdThresholdMs = 260L
-                                val upBeforeHold = withTimeoutOrNull(holdThresholdMs) {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        if (event.changes.all { !it.pressed }) {
-                                            return@withTimeoutOrNull true
-                                        }
-                                    }
-                                }
-
-                                if (upBeforeHold == true) {
-                                    // Quick tap -> enter tap-to-record mode
-                                    onAction(ChatAction.StartRecording)
-                                } else {
-                                    // Press-and-hold -> start recording immediately, send on release or cancel on drag away
-                                    onAction(ChatAction.StartRecording)
-                                    var cancelled = false
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull() ?: break
-                                        val dragDistance = abs(change.position.x - down.position.x) +
-                                            abs(change.position.y - down.position.y)
-                                        if (dragDistance > 160f) {
-                                            cancelled = true
-                                        }
-                                        if (!change.pressed) {
-                                            break
-                                        }
-                                    }
-                                    if (cancelled) {
-                                        onAction(ChatAction.CancelRecording)
-                                    } else {
-                                        onAction(ChatAction.StopAndSendRecording)
-                                    }
-                                }
-                            }
+        Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.isRecording) {
+                    Button(
+                        onClick = { onAction(ChatAction.StopAndSendRecording) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onError),
+                            )
+                            Text(
+                                text = "Recording ${formatDuration(state.recordingElapsedMs)} · Tap to Send",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
+                    }
 
-                    Box(
-                        modifier = talkModifier,
-                        contentAlignment = Alignment.Center,
+                    OutlinedButton(
+                        onClick = { onAction(ChatAction.CancelRecording) },
+                        modifier = Modifier.height(48.dp),
+                    ) {
+                        Text("Cancel")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            if (state.isKeyboardInputVisible) {
+                                focusManager.clearFocus()
+                            }
+                            if (permissionState == ChatAudioPermissionState.Granted) {
+                                onAction(ChatAction.StartRecording)
+                            } else {
+                                onRequestPermission()
+                            }
+                        },
+                        enabled = canInteract,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
                     ) {
                         Text(
-                            text = "Talk (Tap or Hold)",
+                            text = "Talk",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (canInteract) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
