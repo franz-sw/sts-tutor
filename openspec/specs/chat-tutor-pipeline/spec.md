@@ -40,7 +40,7 @@ The Chat pipeline SHALL build its agent system prompt from a dedicated Chat base
 - **THEN** the system message contains only the Chat base prompt (and optional vocabulary section) without trailing blank sections
 
 ### Requirement: Structured JSON agent response with CEFR-calibrated corrections
-The Agent LLM SHALL use the configured OpenAI or xAI chat model via chat completions and return a structured JSON payload containing the tutor's spoken `reply` in `targetLanguage` and a list of `corrections` for the user's last message. Corrections SHALL be instructed in `userLanguage` for CEFR levels `A1` and `A2`, and in `targetLanguage` for CEFR levels `B1`, `B2`, `C1`, and `C2`.
+The Agent LLM SHALL use the configured OpenAI, xAI, or OpenRouter chat model via chat completions and return a structured JSON payload containing the tutor's spoken `reply` in `targetLanguage` and a list of `corrections` for the user's last message. Corrections SHALL be instructed in `userLanguage` for CEFR levels `A1` and `A2`, and in `targetLanguage` for CEFR levels `B1`, `B2`, `C1`, and `C2`.
 
 #### Scenario: A1 or A2 learner receives corrections in native language
 - **WHEN** `cefrLevel` is `A1` or `A2` and the user sends a message with grammar or word-choice mistakes
@@ -79,3 +79,14 @@ When `includeVocabulary` is enabled for the active Chat session, the pipeline SH
 #### Scenario: Vocabulary disabled omits vocabulary prompt and persistence
 - **WHEN** `includeVocabulary` is `false` for the session
 - **THEN** the Chat prompt omits tracked vocabulary instructions and does not query or mutate the vocabulary store during the turn
+
+### Requirement: Per-step usage and cost capture in Chat pipeline
+Each Chat turn SHALL capture and record usage in `UsageRepository` for every executed step: audio duration/tokens and cost for `STT` (voice turns only), prompt/completion tokens and cost for `CHAT_AGENT`, and synthesized character count/cost for `TTS`, returning the per-turn usage breakdown to the Chat UI.
+
+#### Scenario: Voice turn records STT, Agent, and TTS usage
+- **WHEN** a user submits a voice turn that completes STT, Agent, and TTS
+- **THEN** the orchestrator records usage under `STT`, `CHAT_AGENT`, and `TTS` respectively and attaches the combined turn usage breakdown to the turn result
+
+#### Scenario: Text turn records Agent and TTS usage without STT
+- **WHEN** a user submits a typed text turn
+- **THEN** the orchestrator records usage under `CHAT_AGENT` and `TTS` only and attaches the turn usage breakdown to the turn result
