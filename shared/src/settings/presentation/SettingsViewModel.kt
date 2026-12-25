@@ -103,6 +103,9 @@ class SettingsViewModel(
                     val useSavedChatPrompt = current.isLoading ||
                         (!current.isSavingChatAdditionalSystemPrompt &&
                             current.chatAdditionalSystemPromptDraft == current.chatAdditionalSystemPrompt)
+                    val useSavedSummarizationPrompt = current.isLoading ||
+                        (!current.isSavingSummarizationSystemPrompt &&
+                            current.summarizationSystemPromptDraft == current.summarizationSystemPrompt)
                     val useSavedVoiceId = current.isLoading ||
                         current.chatTtsVoiceIdDraft == current.chatTtsVoiceId
 
@@ -122,6 +125,12 @@ class SettingsViewModel(
                             settings.chatAdditionalSystemPrompt
                         } else {
                             current.chatAdditionalSystemPromptDraft
+                        },
+                        summarizationSystemPrompt = settings.summarizationSystemPrompt,
+                        summarizationSystemPromptDraft = if (useSavedSummarizationPrompt) {
+                            settings.summarizationSystemPrompt
+                        } else {
+                            current.summarizationSystemPromptDraft
                         },
                         isCustomTargetLanguageSelected = if (targetChanged) {
                             LanguagePresets.findByCodeOrName(settings.targetLanguage) == null
@@ -1021,6 +1030,23 @@ class SettingsViewModel(
                     settingsRepository.deleteChatPromptHistoryEntry(action.id)
                 }
             }
+
+            is SettingsAction.UpdateSummarizationSystemPromptDraft -> {
+                if (!_uiState.value.isSavingSummarizationSystemPrompt) {
+                    _uiState.update { it.copy(summarizationSystemPromptDraft = action.value) }
+                }
+            }
+
+            SettingsAction.SaveSummarizationSystemPrompt ->
+                commitSummarizationSystemPrompt(
+                    promptOverride = _uiState.value.summarizationSystemPromptDraft.ifBlank { "" },
+                )
+
+            SettingsAction.ResetSummarizationSystemPrompt ->
+                commitSummarizationSystemPrompt(promptOverride = null)
+
+            SettingsAction.ClearSummarizationSystemPrompt ->
+                commitSummarizationSystemPrompt(promptOverride = "")
         }
     }
 
@@ -1056,6 +1082,39 @@ class SettingsViewModel(
                 }
             } finally {
                 _uiState.update { it.copy(isSavingAdditionalSystemPrompt = false) }
+            }
+        }
+    }
+
+    private fun commitSummarizationSystemPrompt(
+        promptOverride: String?,
+    ) {
+        if (_uiState.value.isSavingSummarizationSystemPrompt) return
+
+        _uiState.update { it.copy(isSavingSummarizationSystemPrompt = true) }
+        viewModelScope.launch {
+            try {
+                if (promptOverride == null) {
+                    settingsRepository.resetSummarizationSystemPrompt()
+                } else {
+                    settingsRepository.updateSummarizationSystemPrompt(promptOverride)
+                }
+                _uiState.update {
+                    it.copy(
+                        summarizationSystemPromptDraft = promptOverride
+                            ?: AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
+                        validationError = null,
+                        statusMessage = "Summarization prompt updated.",
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(validationError = "Could not update the summarization prompt.", statusMessage = null)
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingSummarizationSystemPrompt = false) }
             }
         }
     }

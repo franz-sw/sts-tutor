@@ -77,4 +77,7 @@ data class SettingsUiState(
     val chatAdditionalSystemPromptDraft: String = AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
     val isSavingChatAdditionalSystemPrompt: Boolean = false,
     val chatPromptHistory: List<PromptHistoryEntry> = emptyList(),
+    val summarizationSystemPrompt: String = AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
+    val summarizationSystemPromptDraft: String = AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
+    val isSavingSummarizationSystemPrompt: Boolean = false,
 )

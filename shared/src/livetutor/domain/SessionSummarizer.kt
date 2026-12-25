@@ -12,5 +12,6 @@ interface SessionSummarizer {
         providerId: String,
         modelName: String,
         apiKey: String,
+        summarizationSystemPrompt: String = "",
     ): Result<SessionSummaryContent>
 }

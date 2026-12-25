@@ -72,6 +72,14 @@ class SettingsRepositoryImplTest {
             state.update { it.copy(summarizationModelName = modelName) }
         }
 
+        override suspend fun updateSummarizationSystemPrompt(prompt: String) {
+            state.update { it.copy(summarizationSystemPrompt = prompt) }
+        }
+
+        override suspend fun resetSummarizationSystemPrompt() {
+            updateSummarizationSystemPrompt(AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT)
+        }
+
         override suspend fun updateChatSttProviderId(providerId: String) {
             state.update { it.copy(chatSttProviderId = providerId) }
         }

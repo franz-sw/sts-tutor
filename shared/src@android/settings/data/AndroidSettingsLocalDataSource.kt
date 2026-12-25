@@ -51,6 +51,8 @@ class AndroidSettingsLocalDataSource internal constructor(
                     ?: AppSettings.DEFAULT_USE_ADDITIONAL_SYSTEM_PROMPT,
                 summarizationModelName = prefs[KEY_SUMMARIZATION_MODEL_NAME]
                     ?: AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME,
+                summarizationSystemPrompt = prefs[KEY_SUMMARIZATION_SYSTEM_PROMPT]
+                    ?: AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
                 chatSttProviderId = prefs[KEY_CHAT_STT_PROVIDER_ID]
                     ?: AppSettings.DEFAULT_CHAT_STT_PROVIDER_ID,
                 chatSttModelName = prefs[KEY_CHAT_STT_MODEL_NAME]
@@ -166,6 +168,18 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun updateSummarizationSystemPrompt(prompt: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SUMMARIZATION_SYSTEM_PROMPT] = prompt
+        }
+    }
+
+    override suspend fun resetSummarizationSystemPrompt() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_SUMMARIZATION_SYSTEM_PROMPT)
+        }
+    }
+
     override suspend fun updateChatSttProviderId(providerId: String) {
         dataStore.edit { prefs ->
             prefs[KEY_CHAT_STT_PROVIDER_ID] = providerId
@@ -267,6 +281,7 @@ class AndroidSettingsLocalDataSource internal constructor(
         val KEY_INCLUDE_VOCABULARY_IN_SESSION = booleanPreferencesKey("include_vocabulary_in_session")
         val KEY_USE_ADDITIONAL_SYSTEM_PROMPT = booleanPreferencesKey("use_additional_system_prompt")
         val KEY_SUMMARIZATION_MODEL_NAME = stringPreferencesKey("summarization_model_name")
+        val KEY_SUMMARIZATION_SYSTEM_PROMPT = stringPreferencesKey("summarization_system_prompt")
         val KEY_CHAT_STT_PROVIDER_ID = stringPreferencesKey("chat_stt_provider_id")
         val KEY_CHAT_STT_MODEL_NAME = stringPreferencesKey("chat_stt_model_name")
         val KEY_CHAT_TTS_PROVIDER_ID = stringPreferencesKey("chat_tts_provider_id")

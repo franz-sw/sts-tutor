@@ -88,6 +88,17 @@ fun SettingsPromptScreen(
                 onSelect = { onAction(SettingsAction.SelectPromptHistoryEntry(it)) },
                 onDelete = { onAction(SettingsAction.DeletePromptHistoryEntry(it)) },
             )
+
+            AdditionalSystemPromptCard(
+                label = "Summarization Prompt (Live Tutor)",
+                supportingText = "Instructions for post-session summaries. The target language and JSON format are added automatically.",
+                draft = state.summarizationSystemPromptDraft,
+                isSaving = state.isSavingSummarizationSystemPrompt,
+                onUpdateDraft = { onAction(SettingsAction.UpdateSummarizationSystemPromptDraft(it)) },
+                onSave = { onAction(SettingsAction.SaveSummarizationSystemPrompt) },
+                onReset = { onAction(SettingsAction.ResetSummarizationSystemPrompt) },
+                onClear = { onAction(SettingsAction.ClearSummarizationSystemPrompt) },
+            )
         } else {
             AdditionalSystemPromptCard(
                 label = "Additional System Prompt (Chat)",

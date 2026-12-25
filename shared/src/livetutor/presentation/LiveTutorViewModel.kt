@@ -339,6 +339,7 @@ class LiveTutorViewModel(
                 providerId = settings.providerId,
                 modelName = settings.summarizationModelName,
                 apiKey = settings.apiKey.orEmpty(),
+                summarizationSystemPrompt = settings.summarizationSystemPrompt,
             )
             result.fold(
                 onSuccess = { content ->

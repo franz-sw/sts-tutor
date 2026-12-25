@@ -13,6 +13,7 @@ data class TutorSessionSettings(
     val includeVocabularyInSession: Boolean = true,
     val useAdditionalSystemPrompt: Boolean = true,
     val summarizationModelName: String = "",
+    val summarizationSystemPrompt: String = "",
 )
 
 data class TutorVocabularyEntry(

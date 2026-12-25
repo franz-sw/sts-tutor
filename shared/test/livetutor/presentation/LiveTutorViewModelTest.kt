@@ -391,6 +391,7 @@ class LiveTutorViewModelTest {
                 providerId: String,
                 modelName: String,
                 apiKey: String,
+                summarizationSystemPrompt: String,
             ): Result<SessionSummaryContent> = pendingResponse!!.await()
         }
         val viewModel = createViewModel(

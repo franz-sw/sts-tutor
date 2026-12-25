@@ -85,5 +85,10 @@ sealed interface SettingsAction {
     data class SelectChatPromptHistoryEntry(val id: String) : SettingsAction
     data class DeleteChatPromptHistoryEntry(val id: String) : SettingsAction
 
+    data class UpdateSummarizationSystemPromptDraft(val value: String) : SettingsAction
+    data object SaveSummarizationSystemPrompt : SettingsAction
+    data object ResetSummarizationSystemPrompt : SettingsAction
+    data object ClearSummarizationSystemPrompt : SettingsAction
+
     data object DismissFeedback : SettingsAction
 }

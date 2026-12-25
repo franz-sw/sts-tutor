@@ -21,6 +21,8 @@ interface SettingsLocalDataSource {
     suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
     suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean)
     suspend fun updateSummarizationModelName(modelName: String)
+    suspend fun updateSummarizationSystemPrompt(prompt: String)
+    suspend fun resetSummarizationSystemPrompt()
 
     suspend fun updateChatSttProviderId(providerId: String)
     suspend fun updateChatSttModelName(modelName: String)

@@ -119,6 +119,14 @@ class SettingsViewModelTest {
             appSettings.update { it.copy(summarizationModelName = modelName) }
         }
 
+        override suspend fun updateSummarizationSystemPrompt(prompt: String) {
+            appSettings.update { it.copy(summarizationSystemPrompt = prompt.ifBlank { "" }) }
+        }
+
+        override suspend fun resetSummarizationSystemPrompt() {
+            updateSummarizationSystemPrompt(AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT)
+        }
+
         override suspend fun saveApiKey(providerId: String, apiKey: String) {
             keys.update { it + (providerId to apiKey) }
         }
@@ -352,6 +360,33 @@ class SettingsViewModelTest {
         assertEquals("", viewModel.uiState.value.additionalSystemPromptDraft)
         assertEquals("", repository.currentSettings().additionalSystemPrompt)
         assertTrue(viewModel.uiState.value.isReadyForSession)
+    }
+
+    @Test
+    fun summarizationPromptDraftIsPersistedOnlyOnSaveAndResetRestoresDefault() = runTest {
+        val defaultPrompt = AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+        val draft = "Focus on vocabulary learned. Keep it very short."
+
+        assertEquals(defaultPrompt, viewModel.uiState.value.summarizationSystemPromptDraft)
+        viewModel.onAction(SettingsAction.UpdateSummarizationSystemPromptDraft(draft))
+        viewModel.onAction(SettingsAction.SelectCefrLevel(CefrLevel.C1))
+
+        assertEquals(draft, viewModel.uiState.value.summarizationSystemPromptDraft)
+        assertEquals(defaultPrompt, repository.currentSettings().summarizationSystemPrompt)
+
+        viewModel.onAction(SettingsAction.SaveSummarizationSystemPrompt)
+        assertEquals(draft, viewModel.uiState.value.summarizationSystemPromptDraft)
+        assertEquals(draft, repository.currentSettings().summarizationSystemPrompt)
+
+        viewModel.onAction(SettingsAction.ResetSummarizationSystemPrompt)
+        assertEquals(defaultPrompt, viewModel.uiState.value.summarizationSystemPromptDraft)
+        assertEquals(defaultPrompt, repository.currentSettings().summarizationSystemPrompt)
+
+        viewModel.onAction(SettingsAction.ClearSummarizationSystemPrompt)
+        assertEquals("", viewModel.uiState.value.summarizationSystemPromptDraft)
+        assertEquals("", repository.currentSettings().summarizationSystemPrompt)
     }
 
     @Test

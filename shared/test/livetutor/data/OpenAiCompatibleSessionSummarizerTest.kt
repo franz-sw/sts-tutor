@@ -188,6 +188,34 @@ class OpenAiCompatibleSessionSummarizerTest {
     }
 
     @Test
+    fun buildSystemPromptUsesCustomInstructionsAndAppendsLanguageAndJsonFormat() {
+        val summarizer = OpenAiCompatibleSessionSummarizer(
+            httpClient = HttpClient(MockEngine { respond(content = "", status = HttpStatusCode.OK) }),
+        )
+
+        val prompt = summarizer.buildSystemPrompt(
+            targetLanguage = "Hungarian",
+            summarizationSystemPrompt = "Always mention mistakes made.",
+        )
+
+        assertTrue(prompt.contains("Always mention mistakes made."))
+        assertTrue(prompt.contains("strictly in Hungarian"))
+        assertTrue(prompt.contains("{\"topic\":\"...\",\"summary\":\"...\"}"))
+    }
+
+    @Test
+    fun buildSystemPromptFallsBackToDefaultWhenCustomPromptIsBlank() {
+        val summarizer = OpenAiCompatibleSessionSummarizer(
+            httpClient = HttpClient(MockEngine { respond(content = "", status = HttpStatusCode.OK) }),
+        )
+
+        val prompt = summarizer.buildSystemPrompt(targetLanguage = "Spanish", summarizationSystemPrompt = "  ")
+
+        assertTrue(prompt.contains("You summarize language tutoring sessions."))
+        assertTrue(prompt.contains("strictly in Spanish"))
+    }
+
+    @Test
     fun emptyTranscriptReturnsFailureWithoutNetworkCall() = runTest {
         var called = false
         val client = HttpClient(

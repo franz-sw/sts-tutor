@@ -28,6 +28,7 @@ class OpenAiCompatibleSessionSummarizer(
         providerId: String,
         modelName: String,
         apiKey: String,
+        summarizationSystemPrompt: String,
     ): Result<SessionSummaryContent> {
         if (transcript.isEmpty()) {
             return Result.failure(IllegalArgumentException("Cannot summarize an empty transcript."))
@@ -55,7 +56,10 @@ class OpenAiCompatibleSessionSummarizer(
             messages = listOf(
                 ChatMessage(
                     role = "system",
-                    content = buildSystemPrompt(targetLanguage = targetLanguage),
+                    content = buildSystemPrompt(
+                        targetLanguage = targetLanguage,
+                        summarizationSystemPrompt = summarizationSystemPrompt,
+                    ),
                 ),
                 ChatMessage(
                     role = "user",
@@ -133,16 +137,18 @@ class OpenAiCompatibleSessionSummarizer(
         return unfenced.substring(start, end + 1)
     }
 
-    private fun buildSystemPrompt(targetLanguage: String): String =
-        """
-        You summarize language tutoring sessions.
+    internal fun buildSystemPrompt(
+        targetLanguage: String,
+        summarizationSystemPrompt: String = "",
+    ): String {
+        val instructions = summarizationSystemPrompt.trim().ifBlank { DEFAULT_SUMMARIZATION_INSTRUCTIONS }
+        return """
+        $instructions
         Write both "topic" and "summary" strictly in $targetLanguage.
-        "topic" should be a concise 3-7 word title of the conversation.
-        "summary" should include the topics, sentences and issues the user did and was practiced so the tutor can continue naturally next time.
-        Max 10 sentences.
         Respond with ONLY a valid JSON object of the form:
         {"topic":"...","summary":"..."}
         """.trimIndent()
+    }
 
     private fun endpointForProvider(providerId: String): String? = when (providerId) {
         GrokVoiceProvider.PROVIDER_ID -> GROK_CHAT_COMPLETIONS_URL
@@ -182,5 +188,10 @@ class OpenAiCompatibleSessionSummarizer(
     companion object {
         const val GROK_CHAT_COMPLETIONS_URL = "https://api.x.ai/v1/chat/completions"
         const val OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions"
+        const val DEFAULT_SUMMARIZATION_INSTRUCTIONS =
+            "You summarize language tutoring sessions.\n" +
+                "\"topic\" should be a concise 3-7 word title of the conversation.\n" +
+                "\"summary\" should include the topics, sentences and issues the user did and was practiced so the tutor can continue naturally next time.\n" +
+                "Max 10 sentences."
     }
 }

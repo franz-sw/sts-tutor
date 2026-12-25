@@ -19,6 +19,8 @@ interface SettingsRepository {
     suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
     suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean)
     suspend fun updateSummarizationModelName(modelName: String)
+    suspend fun updateSummarizationSystemPrompt(prompt: String)
+    suspend fun resetSummarizationSystemPrompt()
     suspend fun saveApiKey(providerId: String, apiKey: String)
     suspend fun clearApiKey(providerId: String)
 

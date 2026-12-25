@@ -61,6 +61,7 @@ val appModule = module {
                     includeVocabularyInSession = settings.includeVocabularyInSession,
                     useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
                     summarizationModelName = settings.summarizationModelName,
+                    summarizationSystemPrompt = settings.summarizationSystemPrompt,
                 )
             }
 
@@ -84,6 +85,7 @@ val appModule = module {
                             includeVocabularyInSession = settings.includeVocabularyInSession,
                             useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
                             summarizationModelName = settings.summarizationModelName,
+                            summarizationSystemPrompt = settings.summarizationSystemPrompt,
                         )
                     }
                     .distinctUntilChanged()

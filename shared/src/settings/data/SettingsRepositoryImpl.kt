@@ -148,6 +148,14 @@ class SettingsRepositoryImpl(
         }
     }
 
+    override suspend fun updateSummarizationSystemPrompt(prompt: String) {
+        localDataSource.updateSummarizationSystemPrompt(prompt.ifBlank { "" })
+    }
+
+    override suspend fun resetSummarizationSystemPrompt() {
+        localDataSource.resetSummarizationSystemPrompt()
+    }
+
     override suspend fun saveApiKey(providerId: String, apiKey: String) {
         val trimmedProvider = providerId.trim()
         val trimmedKey = apiKey.trim()
