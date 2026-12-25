@@ -5,7 +5,7 @@
 ### Requirement: Auto-dismissing vocabulary activity status banner
 When vocabulary tools record a new unknown word or a practice occurrence, the Live Tutor screen SHALL emit a transient toast notification (such as `"Added to vocabulary: <word>"` or `"Practiced <word> (2/3)"`) instead of rendering an inline dismissable status banner.
 
-#### Scenario: Vocabulary activity notification is shown as a transient toast
+#### Scenario: Vocabulary activity banner appears and auto-dismisses
 - **WHEN** a vocabulary tool notification is emitted during a session
 - **THEN** the system emits a transient toast containing the vocabulary activity message without rendering an inline dismissable banner
 
