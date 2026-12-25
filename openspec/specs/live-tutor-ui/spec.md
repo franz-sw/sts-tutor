@@ -66,18 +66,18 @@ When minor errors are reported during a session, the Live Tutor screen SHALL app
 - **THEN** that card is removed from the visible feed without affecting the active voice session
 
 ### Requirement: Auto-dismissing vocabulary activity status banner
-When vocabulary tools record a new unknown word or a practice occurrence, the Live Tutor screen SHALL show a lightweight status banner or chip (such as `"Added to vocabulary: <word>"` or `"Practiced <word> (2/3)"`) that automatically dismisses after a short delay.
+When vocabulary tools record a new unknown word or a practice occurrence, the Live Tutor screen SHALL emit a transient toast notification (such as `"Added to vocabulary: <word>"` or `"Practiced <word> (2/3)"`) instead of rendering an inline dismissable status banner.
 
 #### Scenario: Vocabulary activity banner appears and auto-dismisses
 - **WHEN** a vocabulary tool notification is emitted during a session
-- **THEN** the screen displays the notification banner and automatically hides it after the display timeout elapses
+- **THEN** the system emits a transient toast containing the vocabulary activity message without rendering an inline dismissable banner
 
 ### Requirement: Safe audio permission and lifecycle handling on Android
-Before starting a session on Android, the Live Tutor screen SHALL check and request `RECORD_AUDIO` permission if needed, surface a clear error when permission is denied, and cleanly stop any active audio session when the user navigates away from the screen or the screen is disposed.
+Before starting a session on Android, the Live Tutor screen SHALL check and request `RECORD_AUDIO` permission if needed, emit a clear error toast when permission is denied, and cleanly stop any active audio session when the user navigates away from the screen or the screen is disposed.
 
 #### Scenario: Starting session requests microphone permission when denied
 - **WHEN** the user taps Start Session while `RECORD_AUDIO` permission is not granted
-- **THEN** the system prompts for `RECORD_AUDIO` permission and starts the session only if granted, or displays a permission-required message if denied
+- **THEN** the system prompts for `RECORD_AUDIO` permission and starts the session only if granted, or emits a permission-required error toast if denied
 
 #### Scenario: Navigating away stops active audio session
 - **WHEN** the user navigates from Live Tutor to Vocabulary or Settings while a session is active
