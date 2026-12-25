@@ -523,20 +523,6 @@ internal fun SettingsFeedbackSection(
             )
         }
     }
-
-    state.statusMessage?.let { message ->
-        HintCard(
-            hintTitle = "Updated",
-            hasDismissButton = true,
-            onDismiss = { onAction(SettingsAction.DismissFeedback) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
 }
 
 @Composable

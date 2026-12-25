@@ -19,6 +19,7 @@ val settingsModule = module {
             settingsRepository = get(),
             providerCatalog = get(),
             usageRepository = getOrNull(),
+            toastManager = get(),
         )
     }
 }

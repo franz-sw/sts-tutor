@@ -11,6 +11,7 @@ import de.franzsw.ststutor.chat.domain.ChatVocabularyEntry
 import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.core.pricing.OpenRouterModelCache
 import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.livetutor.di.livetutorModule
 import de.franzsw.ststutor.livetutor.domain.SessionSummaryRepository
@@ -42,6 +43,7 @@ import org.koin.dsl.module
 
 val appModule = module {
     includes(settingsModule, livetutorModule, chatModule, vocabularyModule)
+    single { ToastManager() }
     single {
         OpenRouterModelCatalogClient(
             httpClient = get(),

@@ -13,6 +13,9 @@ import de.franzsw.ststutor.chat.domain.ChatSessionRepository
 import de.franzsw.ststutor.chat.domain.ChatTurnOrchestrator
 import de.franzsw.ststutor.chat.domain.ChatTurnStage
 import de.franzsw.ststutor.chat.domain.ChatUsagePort
+import de.franzsw.ststutor.core.presentation.platform.ToastDuration
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
+import de.franzsw.ststutor.core.presentation.platform.ToastType
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +35,7 @@ class ChatViewModel(
     private val audioPlayer: ChatAudioPlayer,
     private val audioStorage: ChatAudioStorage,
     private val usagePort: ChatUsagePort? = null,
+    private val toastManager: ToastManager = ToastManager(),
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
 
@@ -155,10 +159,6 @@ class ChatViewModel(
                     current.copy(expandedTranscriptIds = next)
                 }
             }
-
-            ChatAction.DismissError -> {
-                _uiState.update { it.copy(errorMessage = null) }
-            }
         }
     }
 
@@ -185,7 +185,6 @@ class ChatViewModel(
                     expandedTranscriptIds = emptySet(),
                     isKeyboardInputVisible = false,
                     textDraft = "",
-                    errorMessage = null,
                     sessionUsage = UsageMetrics(),
                 )
             }
@@ -204,7 +203,6 @@ class ChatViewModel(
                     expandedTranscriptIds = emptySet(),
                     isKeyboardInputVisible = false,
                     textDraft = "",
-                    errorMessage = null,
                     sessionUsage = UsageMetrics(),
                 )
             }
@@ -238,7 +236,6 @@ class ChatViewModel(
                 recordingElapsedMs = 0L,
                 isKeyboardInputVisible = false,
                 textDraft = "",
-                errorMessage = null,
             )
         }
 
@@ -273,17 +270,16 @@ class ChatViewModel(
                     it.copy(
                         isRecording = true,
                         recordingElapsedMs = 0L,
-                        errorMessage = null,
                     )
                 }
                 startRecordingTimer()
             } else {
                 pendingUserMessageId = null
-                _uiState.update {
-                    it.copy(
-                        errorMessage = started.exceptionOrNull()?.message ?: "Could not start recording.",
-                    )
-                }
+                toastManager.show(
+                    message = started.exceptionOrNull()?.message ?: "Could not start recording.",
+                    duration = ToastDuration.Long,
+                    type = ToastType.Error,
+                )
             }
         }
     }
@@ -308,9 +304,11 @@ class ChatViewModel(
         viewModelScope.launch {
             val clipResult = audioRecorder.stopRecording()
             val clip = clipResult.getOrElse { error ->
-                _uiState.update {
-                    it.copy(errorMessage = error.message ?: "Failed to capture recording.")
-                }
+                toastManager.show(
+                    message = error.message ?: "Failed to capture recording.",
+                    duration = ToastDuration.Long,
+                    type = ToastType.Error,
+                )
                 return@launch
             }
 
@@ -353,9 +351,11 @@ class ChatViewModel(
                     audioPlayer.play(agentMessage.id, agentMessage.audioPath)
                 }
             }.onFailure { error ->
-                _uiState.update {
-                    it.copy(errorMessage = error.message ?: "Voice turn failed.")
-                }
+                toastManager.show(
+                    message = error.message ?: "Voice turn failed.",
+                    duration = ToastDuration.Long,
+                    type = ToastType.Error,
+                )
             }
         }
     }
@@ -386,7 +386,6 @@ class ChatViewModel(
             it.copy(
                 textDraft = "",
                 isKeyboardInputVisible = false,
-                errorMessage = null,
             )
         }
 
@@ -430,9 +429,11 @@ class ChatViewModel(
                     audioPlayer.play(agentMessage.id, agentMessage.audioPath)
                 }
             }.onFailure { error ->
-                _uiState.update {
-                    it.copy(errorMessage = error.message ?: "Failed to send message.")
-                }
+                toastManager.show(
+                    message = error.message ?: "Failed to send message.",
+                    duration = ToastDuration.Long,
+                    type = ToastType.Error,
+                )
             }
         }
     }

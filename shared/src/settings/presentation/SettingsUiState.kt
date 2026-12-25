@@ -94,7 +94,6 @@ data class SettingsUiState(
     val showChatAgentProviderPicker: Boolean = false,
     val showChatAgentModelPicker: Boolean = false,
     val validationError: String? = null,
-    val statusMessage: String? = null,
     val isSaving: Boolean = false,
     val isLoading: Boolean = true,
     val usageByModel: List<CategoryModelUsage> = emptyList(),

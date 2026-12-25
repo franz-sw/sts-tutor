@@ -4,7 +4,6 @@ import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.livetutor.domain.MinorIssueFeedback
 import de.franzsw.ststutor.livetutor.domain.SessionSummary
 import de.franzsw.ststutor.livetutor.domain.TutorConnectionState
-import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
 
 enum class VoiceVisualState {
     Idle,
@@ -32,9 +31,7 @@ data class LiveTutorUiState(
     val isAssistantSpeaking: Boolean = false,
     val isUserSpeaking: Boolean = false,
     val visibleMinorIssues: List<MinorIssueFeedback> = emptyList(),
-    val activeVocabularyBanner: VocabularyActivityNotification? = null,
     val errorMessage: String? = null,
-    val permissionErrorMessage: String? = null,
     val isPermissionPermanentlyDenied: Boolean = false,
     val sessionStartedAtEpochMs: Long? = null,
     val showSummarizeSession: Boolean = false,

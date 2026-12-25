@@ -61,6 +61,7 @@ val livetutorModule = module {
             usagePort = get(),
             summaryRepository = get(),
             sessionSummarizer = get(),
+            toastManager = get(),
         )
     }
 }

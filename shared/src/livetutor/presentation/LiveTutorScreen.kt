@@ -177,28 +177,6 @@ fun LiveTutorScreen(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
-        state.permissionErrorMessage?.let { permissionMessage ->
-            PermissionErrorBanner(
-                message = permissionMessage,
-                onDismiss = { onAction(LiveTutorAction.ClearPermissionError) },
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        AnimatedVisibility(
-            visible = state.activeVocabularyBanner != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            state.activeVocabularyBanner?.let { banner ->
-                VocabularyActivityBanner(
-                    notification = banner,
-                    onDismiss = { onAction(LiveTutorAction.DismissVocabularyBanner) },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-
         VoiceStatusSection(
             state = state,
             onAction = onAction,
@@ -458,62 +436,6 @@ private fun SetupGuardrailCard(
         Spacer(modifier = Modifier.height(12.dp))
         Button(onClick = onNavigateToSettings) {
             Text("Open Settings")
-        }
-    }
-}
-
-@Composable
-private fun PermissionErrorBanner(
-    message: String,
-    onDismiss: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.errorContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss")
-            }
-        }
-    }
-}
-
-@Composable
-private fun VocabularyActivityBanner(
-    notification: VocabularyActivityNotification,
-    onDismiss: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = notification.message,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss")
-            }
         }
     }
 }

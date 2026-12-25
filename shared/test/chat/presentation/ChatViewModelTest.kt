@@ -20,12 +20,19 @@ import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.chat.domain.RecordedAudioClip
 import de.franzsw.ststutor.chat.domain.SpeechToTextProvider
 import de.franzsw.ststutor.chat.domain.TextToSpeechProvider
+import de.franzsw.ststutor.core.presentation.platform.ToastDuration
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
+import de.franzsw.ststutor.core.presentation.platform.ToastMessage
+import de.franzsw.ststutor.core.presentation.platform.ToastType
+import de.franzsw.ststutor.core.presentation.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -319,5 +326,70 @@ class ChatViewModelTest {
         assertEquals(0.003, viewModel.uiState.value.sessionUsage.costUsd, 1e-9)
         val agentMsg = viewModel.uiState.value.messages.last()
         assertEquals(0.003, agentMsg.turnUsage?.totalCostUsd!!, 1e-9)
+    }
+
+    @Test
+    fun failuresEmitErrorToasts() = runTest {
+        val settingsPort = FakeSettingsPort()
+        val repo = FakeSessionRepository()
+        val storage = FakeAudioStorage()
+        val player = FakeAudioPlayer()
+        val toastManager = ToastManager()
+        val toasts = mutableListOf<ToastMessage>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            toastManager.messages.toList(toasts)
+        }
+        val failingRecorder = object : ChatAudioRecorder {
+            override suspend fun startRecording(outputPath: String) =
+                Result.failure<Unit>(IllegalStateException("Mic unavailable"))
+            override suspend fun stopRecording() =
+                Result.failure<RecordedAudioClip>(IllegalStateException("No clip"))
+            override suspend fun cancelRecording() = Unit
+        }
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = object : SpeechToTextProvider {
+                override suspend fun transcribe(audioBytes: ByteArray, format: String, language: String, model: String, apiKey: String) =
+                    Result.success("Szia")
+            },
+            agentProvider = object : ChatAgentProvider {
+                override suspend fun generateTurn(providerId: String, systemPrompt: String, history: List<ChatHistoryMessage>, userMessage: String, model: String, apiKey: String) =
+                    Result.failure<ChatAgentResponse>(IllegalStateException("Agent unreachable"))
+            },
+            ttsProvider = object : TextToSpeechProvider {
+                override suspend fun synthesize(text: String, voiceId: String, language: String, model: String, apiKey: String) =
+                    Result.success(byteArrayOf(1))
+            },
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = object : ChatVocabularyPort {
+                override suspend fun getSessionVocabulary(targetLanguage: String) = ChatSessionVocabulary()
+                override suspend fun addUnknownWord(term: String, targetLanguage: String, userLanguage: String, explanation: String) = Unit
+                override suspend fun recordPracticeByTerm(term: String, targetLanguage: String, contextNote: String?) = Unit
+            },
+            sessionRepository = repo,
+            audioStorage = storage,
+        )
+        val viewModel = ChatViewModel(
+            settingsPort = settingsPort,
+            sessionRepository = repo,
+            turnOrchestrator = orchestrator,
+            audioRecorder = failingRecorder,
+            audioPlayer = player,
+            audioStorage = storage,
+            toastManager = toastManager,
+        ) { 1000L }
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        viewModel.onAction(ChatAction.StartRecording)
+        assertEquals(UiText.DynamicString("Mic unavailable"), toasts.lastOrNull()?.text)
+        assertEquals(ToastType.Error, toasts.lastOrNull()?.type)
+        assertEquals(ToastDuration.Long, toasts.lastOrNull()?.duration)
+
+        viewModel.onAction(ChatAction.UpdateTextDraft("Szia"))
+        viewModel.onAction(ChatAction.SendTextMessage)
+        assertEquals(UiText.DynamicString("Agent unreachable"), toasts.lastOrNull()?.text)
+        assertEquals(ToastType.Error, toasts.lastOrNull()?.type)
+        assertEquals(ToastDuration.Long, toasts.lastOrNull()?.duration)
+
+        collectJob.cancel()
     }
 }

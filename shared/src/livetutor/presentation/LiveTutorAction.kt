@@ -10,9 +10,7 @@ sealed interface LiveTutorAction {
     data object ToggleMute : LiveTutorAction
     data object InterruptAssistant : LiveTutorAction
     data class DismissMinorIssue(val issueId: String) : LiveTutorAction
-    data object DismissVocabularyBanner : LiveTutorAction
     data class AudioPermissionResult(val permissionState: AudioPermissionState) : LiveTutorAction
-    data object ClearPermissionError : LiveTutorAction
     data class SetIncludeVocabularyInSession(val enabled: Boolean) : LiveTutorAction
     data class SetUseAdditionalSystemPrompt(val enabled: Boolean) : LiveTutorAction
     data object SummarizeSession : LiveTutorAction

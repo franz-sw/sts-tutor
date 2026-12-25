@@ -1,5 +1,10 @@
 package de.franzsw.ststutor.livetutor.presentation
 
+import de.franzsw.ststutor.core.presentation.platform.ToastDuration
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
+import de.franzsw.ststutor.core.presentation.platform.ToastMessage
+import de.franzsw.ststutor.core.presentation.platform.ToastType
+import de.franzsw.ststutor.core.presentation.util.UiText
 import de.franzsw.ststutor.livetutor.domain.AudioController
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
@@ -38,6 +43,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -202,16 +208,21 @@ class LiveTutorViewModelTest {
     }
 
     @Test
-    fun vocabularyBannerAppearsAndAutoDismissesAfterTimeout() = runTest {
+    fun vocabularyNotificationEmitsToast() = runTest {
         val settingsFlow = MutableStateFlow(defaultSettings())
         val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
         val audio = FakeAudioController()
+        val toastManager = ToastManager()
+        val toasts = mutableListOf<ToastMessage>()
+        val toastJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            toastManager.messages.toList(toasts)
+        }
         var nextId = 0
         val viewModel = createViewModel(
             settingsFlow = settingsFlow,
             provider = provider,
             audio = audio,
-            bannerAutoDismissDelayMs = 3_500L,
+            toastManager = toastManager,
             idGenerator = { "notif-${++nextId}" },
         )
 
@@ -231,18 +242,11 @@ class LiveTutorViewModelTest {
         )
         runCurrent()
 
-        val banner = viewModel.uiState.value.activeVocabularyBanner
-        assertNotNull(banner)
-        assertEquals("Saved word: madrugar", banner.message)
+        assertEquals(1, toasts.size)
+        assertEquals(UiText.DynamicString("Saved word: madrugar"), toasts[0].text)
+        assertEquals(ToastType.Info, toasts[0].type)
 
-        advanceTimeBy(3_400L)
-        runCurrent()
-        assertNotNull(viewModel.uiState.value.activeVocabularyBanner)
-
-        advanceTimeBy(150L)
-        runCurrent()
-        assertNull(viewModel.uiState.value.activeVocabularyBanner)
-
+        toastJob.cancel()
         collectorJob.cancel()
     }
 
@@ -279,25 +283,37 @@ class LiveTutorViewModelTest {
         val settingsFlow = MutableStateFlow(defaultSettings())
         val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
         val audio = FakeAudioController()
-        val viewModel = createViewModel(settingsFlow, provider, audio)
+        val toastManager = ToastManager()
+        val toasts = mutableListOf<ToastMessage>()
+        val toastJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            toastManager.messages.toList(toasts)
+        }
+        val viewModel = createViewModel(settingsFlow, provider, audio, toastManager = toastManager)
 
         val collectorJob = backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
 
         viewModel.onAction(LiveTutorAction.AudioPermissionResult(AudioPermissionState.Denied))
         advanceUntilIdle()
-        assertNotNull(viewModel.uiState.value.permissionErrorMessage)
+        assertEquals(ToastType.Error, toasts.lastOrNull()?.type)
+        assertEquals(ToastDuration.Long, toasts.lastOrNull()?.duration)
+        assertTrue((toasts.lastOrNull()?.text as? UiText.DynamicString)?.value.orEmpty().contains("Microphone permission"))
         assertFalse(viewModel.uiState.value.isPermissionPermanentlyDenied)
         assertEquals(0, provider.createdSessions.size)
 
         viewModel.onAction(LiveTutorAction.AudioPermissionResult(AudioPermissionState.PermanentlyDenied))
         advanceUntilIdle()
+        assertEquals(ToastType.Error, toasts.lastOrNull()?.type)
+        assertEquals(ToastDuration.Long, toasts.lastOrNull()?.duration)
+        assertTrue((toasts.lastOrNull()?.text as? UiText.DynamicString)?.value.orEmpty().contains("permanently denied"))
         assertTrue(viewModel.uiState.value.isPermissionPermanentlyDenied)
 
         viewModel.onAction(LiveTutorAction.AudioPermissionResult(AudioPermissionState.Granted))
         advanceUntilIdle()
-        assertNull(viewModel.uiState.value.permissionErrorMessage)
+        assertFalse(viewModel.uiState.value.isPermissionPermanentlyDenied)
         assertEquals(TutorConnectionState.CONNECTED, viewModel.uiState.value.connectionState)
+
+        toastJob.cancel()
 
         viewModel.onScreenDisposed()
         advanceUntilIdle()
@@ -563,7 +579,7 @@ class LiveTutorViewModelTest {
         usagePort: TutorUsagePort? = null,
         summaryRepository: SessionSummaryRepository? = null,
         sessionSummarizer: SessionSummarizer? = null,
-        bannerAutoDismissDelayMs: Long = 3_500L,
+        toastManager: ToastManager = ToastManager(),
         idGenerator: () -> String = { "id-1" },
         onIncludeVocabularyUpdate: ((Boolean) -> Unit)? = null,
     ): LiveTutorViewModel {
@@ -601,7 +617,7 @@ class LiveTutorViewModelTest {
             usagePort = usagePort,
             summaryRepository = summaryRepository,
             sessionSummarizer = sessionSummarizer,
-            bannerAutoDismissDelayMs = bannerAutoDismissDelayMs,
+            toastManager = toastManager,
             nowEpochMs = { 50_000L },
             idGenerator = idGenerator,
         )

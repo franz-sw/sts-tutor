@@ -102,6 +102,4 @@ sealed interface SettingsAction {
     data class UpdateCustomModelPer1KCharsRateDraft(val value: String) : SettingsAction
     data object SaveCustomModel : SettingsAction
     data class DeleteCustomModel(val providerId: String, val role: ModelRole, val modelId: String) : SettingsAction
-
-    data object DismissFeedback : SettingsAction
 }

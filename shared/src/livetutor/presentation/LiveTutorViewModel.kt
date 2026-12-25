@@ -2,6 +2,9 @@ package de.franzsw.ststutor.livetutor.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.franzsw.ststutor.core.presentation.platform.ToastDuration
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
+import de.franzsw.ststutor.core.presentation.platform.ToastType
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.livetutor.domain.AudioPermissionState
 import de.franzsw.ststutor.livetutor.domain.SessionSummarizer
@@ -13,14 +16,11 @@ import de.franzsw.ststutor.livetutor.domain.TutorSessionSettings
 import de.franzsw.ststutor.livetutor.domain.TutorSessionUiState
 import de.franzsw.ststutor.livetutor.domain.TutorSettingsPort
 import de.franzsw.ststutor.livetutor.domain.TutorUsagePort
-import de.franzsw.ststutor.livetutor.domain.VocabularyActivityNotification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -44,15 +43,10 @@ class LiveTutorViewModel(
     private val usagePort: TutorUsagePort? = null,
     private val summaryRepository: SessionSummaryRepository? = null,
     private val sessionSummarizer: SessionSummarizer? = null,
-    private val bannerAutoDismissDelayMs: Long = DEFAULT_BANNER_AUTO_DISMISS_DELAY_MS,
+    private val toastManager: ToastManager = ToastManager(),
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val idGenerator: () -> String = { generateId() },
 ) : ViewModel() {
-
-    private data class PermissionBannerState(
-        val errorMessage: String? = null,
-        val isPermanentlyDenied: Boolean = false,
-    )
 
     private data class SummarizationLocalState(
         val isGenerating: Boolean = false,
@@ -62,13 +56,11 @@ class LiveTutorViewModel(
     )
 
     private val dismissedIssueIds = MutableStateFlow<Set<String>>(emptySet())
-    private val activeVocabularyBanner = MutableStateFlow<VocabularyActivityNotification?>(null)
-    private val permissionState = MutableStateFlow(PermissionBannerState())
+    private val isPermissionPermanentlyDenied = MutableStateFlow(false)
     private val summarizationState = MutableStateFlow(SummarizationLocalState())
     private val selectedPreviousSummary = MutableStateFlow<SessionSummary?>(null)
     private val isPreviousSessionSheetVisible = MutableStateFlow(false)
 
-    private var bannerDismissJob: Job? = null
     private var lastSeenNotificationId: String? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -112,16 +104,14 @@ class LiveTutorViewModel(
             sessionController.uiState,
             settingsWithDailyUsage,
             dismissedIssueIds,
-            activeVocabularyBanner,
-            permissionState,
-        ) { sessionState, (settings, dailyUsage), dismissedIds, banner, permission ->
+            isPermissionPermanentlyDenied,
+        ) { sessionState, (settings, dailyUsage), dismissedIds, permanentlyDenied ->
             CoreUiContext(
                 sessionState = sessionState,
                 settings = settings,
                 dailyUsage = dailyUsage,
                 dismissedIds = dismissedIds,
-                banner = banner,
-                permission = permission,
+                isPermissionPermanentlyDenied = permanentlyDenied,
             )
         },
         summaryUiContextFlow,
@@ -157,10 +147,8 @@ class LiveTutorViewModel(
             isAssistantSpeaking = sessionState.isAssistantSpeaking,
             isUserSpeaking = sessionState.isUserSpeaking,
             visibleMinorIssues = visibleIssues,
-            activeVocabularyBanner = core.banner,
             errorMessage = sessionState.errorMessage,
-            permissionErrorMessage = core.permission.errorMessage,
-            isPermissionPermanentlyDenied = core.permission.isPermanentlyDenied,
+            isPermissionPermanentlyDenied = core.isPermissionPermanentlyDenied,
             sessionStartedAtEpochMs = sessionState.sessionStartedAtEpochMs,
             showSummarizeSession = showSummarize,
             isSummarizing = isFinalizingOrGenerating,
@@ -181,8 +169,7 @@ class LiveTutorViewModel(
         val settings: TutorSessionSettings,
         val dailyUsage: UsageMetrics,
         val dismissedIds: Set<String>,
-        val banner: VocabularyActivityNotification?,
-        val permission: PermissionBannerState,
+        val isPermissionPermanentlyDenied: Boolean,
     )
 
     init {
@@ -193,17 +180,13 @@ class LiveTutorViewModel(
                 .collect { notifications ->
                     val latest = notifications.lastOrNull()
                     if (latest == null) {
-                        bannerDismissJob?.cancel()
                         lastSeenNotificationId = null
-                        activeVocabularyBanner.value = null
                     } else if (latest.id != lastSeenNotificationId) {
                         lastSeenNotificationId = latest.id
-                        activeVocabularyBanner.value = latest
-                        bannerDismissJob?.cancel()
-                        bannerDismissJob = viewModelScope.launch {
-                            delay(bannerAutoDismissDelayMs.milliseconds)
-                            activeVocabularyBanner.value = null
-                        }
+                        toastManager.show(
+                            message = latest.message,
+                            type = ToastType.Info,
+                        )
                     }
                 }
         }
@@ -237,11 +220,6 @@ class LiveTutorViewModel(
                 dismissedIssueIds.update { it + action.issueId }
             }
 
-            is LiveTutorAction.DismissVocabularyBanner -> {
-                bannerDismissJob?.cancel()
-                activeVocabularyBanner.value = null
-            }
-
             is LiveTutorAction.AudioPermissionResult -> {
                 when (action.permissionState) {
                     AudioPermissionState.Granted -> {
@@ -249,23 +227,23 @@ class LiveTutorViewModel(
                     }
 
                     AudioPermissionState.Denied -> {
-                        permissionState.value = PermissionBannerState(
-                            errorMessage = "Microphone permission is required to start a voice tutoring session.",
-                            isPermanentlyDenied = false,
+                        isPermissionPermanentlyDenied.value = false
+                        toastManager.show(
+                            message = "Microphone permission is required to start a voice tutoring session.",
+                            duration = ToastDuration.Long,
+                            type = ToastType.Error,
                         )
                     }
 
                     AudioPermissionState.PermanentlyDenied -> {
-                        permissionState.value = PermissionBannerState(
-                            errorMessage = "Microphone permission is permanently denied. Please enable it in Android app settings.",
-                            isPermanentlyDenied = true,
+                        isPermissionPermanentlyDenied.value = true
+                        toastManager.show(
+                            message = "Microphone permission is permanently denied. Please enable it in Android app settings.",
+                            duration = ToastDuration.Long,
+                            type = ToastType.Error,
                         )
                     }
                 }
-            }
-
-            is LiveTutorAction.ClearPermissionError -> {
-                permissionState.value = PermissionBannerState()
             }
 
             is LiveTutorAction.SetIncludeVocabularyInSession -> {
@@ -304,7 +282,7 @@ class LiveTutorViewModel(
     }
 
     private fun startSessionWithSelectedContext() {
-        permissionState.value = PermissionBannerState()
+        isPermissionPermanentlyDenied.value = false
         dismissedIssueIds.value = emptySet()
         summarizationState.value = SummarizationLocalState()
         isPreviousSessionSheetVisible.value = false
@@ -431,8 +409,6 @@ class LiveTutorViewModel(
     }
 
     companion object {
-        const val DEFAULT_BANNER_AUTO_DISMISS_DELAY_MS = 3_500L
-
         @OptIn(ExperimentalUuidApi::class)
         private fun generateId(): String = Uuid.random().toString()
     }

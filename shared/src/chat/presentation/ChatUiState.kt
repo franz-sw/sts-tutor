@@ -21,7 +21,6 @@ data class ChatUiState(
     val recordingElapsedMs: Long = 0L,
     val isKeyboardInputVisible: Boolean = false,
     val textDraft: String = "",
-    val errorMessage: String? = null,
     val targetLanguage: String = "hu",
     val cefrLevelCode: String = "B1",
     val autoPlayReplies: Boolean = true,

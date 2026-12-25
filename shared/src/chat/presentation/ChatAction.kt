@@ -21,5 +21,4 @@ sealed interface ChatAction {
 
     data class TogglePlayPause(val messageId: String, val audioPath: String) : ChatAction
     data class ToggleTranscriptExpanded(val messageId: String) : ChatAction
-    data object DismissError : ChatAction
 }

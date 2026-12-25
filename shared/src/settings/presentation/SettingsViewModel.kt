@@ -6,6 +6,8 @@ import de.franzsw.ststutor.core.pricing.ModelPricing
 import de.franzsw.ststutor.core.presentation.design_system.format.formatCompactCount
 import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
 import de.franzsw.ststutor.core.presentation.design_system.format.formatUsdCost
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
+import de.franzsw.ststutor.core.presentation.platform.ToastType
 import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 import de.franzsw.ststutor.core.usage.domain.UsageCategory
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
@@ -32,6 +34,7 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val providerCatalog: ProviderCatalog,
     private val usageRepository: UsageRepository? = null,
+    private val toastManager: ToastManager = ToastManager(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -219,13 +222,14 @@ class SettingsViewModel(
                         hasOpenRouterApiKey = domainState.providerKeyStatus[AppSettings.OPENROUTER_PROVIDER_ID] == true,
                         hasChatAgentApiKey = domainState.providerKeyStatus[effectiveChatAgentProviderId] == true,
                         isReadyForChat = domainState.isReadyForChat,
-                        statusMessage = if (fellBack) {
-                            "Saved provider or model is no longer available. Using default provider/model."
-                        } else {
-                            current.statusMessage
-                        },
                         customModels = customModels,
                         isLoading = false,
+                    )
+                }
+                if (fellBack) {
+                    toastManager.show(
+                        message = "Saved provider or model is no longer available. Using default provider/model.",
+                        type = ToastType.Info,
                     )
                 }
             }
@@ -271,9 +275,12 @@ class SettingsViewModel(
                             isCustomTargetLanguageSelected = false,
                             targetLanguageDraft = action.option.code,
                             validationError = null,
-                            statusMessage = "Target language set to ${action.option.displayName}.",
                         )
                     }
+                    toastManager.show(
+                        message = "Target language set to ${action.option.displayName}.",
+                        type = ToastType.Success,
+                    )
                 }
             }
 
@@ -301,7 +308,6 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = "Target language cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -313,9 +319,9 @@ class SettingsViewModel(
                             targetLanguageDraft = draft,
                             isCustomTargetLanguageSelected = LanguagePresets.findByCodeOrName(draft) == null,
                             validationError = null,
-                            statusMessage = "Target language saved.",
                         )
                     }
+                    toastManager.show("Target language saved.", type = ToastType.Success)
                 }
             }
 
@@ -327,9 +333,12 @@ class SettingsViewModel(
                             isCustomUserLanguageSelected = false,
                             userLanguageDraft = action.option.code,
                             validationError = null,
-                            statusMessage = "Native language set to ${action.option.displayName}.",
                         )
                     }
+                    toastManager.show(
+                        message = "Native language set to ${action.option.displayName}.",
+                        type = ToastType.Success,
+                    )
                 }
             }
 
@@ -357,7 +366,6 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = "Native language cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -369,9 +377,9 @@ class SettingsViewModel(
                             userLanguageDraft = draft,
                             isCustomUserLanguageSelected = LanguagePresets.findByCodeOrName(draft) == null,
                             validationError = null,
-                            statusMessage = "Native language saved.",
                         )
                     }
+                    toastManager.show("Native language saved.", type = ToastType.Success)
                 }
             }
 
@@ -381,9 +389,12 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = null,
-                            statusMessage = "CEFR level set to ${action.level.code}.",
                         )
                     }
+                    toastManager.show(
+                        message = "CEFR level set to ${action.level.code}.",
+                        type = ToastType.Success,
+                    )
                 }
             }
 
@@ -402,7 +413,6 @@ class SettingsViewModel(
                         it.copy(
                             showProviderPicker = false,
                             validationError = "Provider cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -414,7 +424,6 @@ class SettingsViewModel(
                         it.copy(
                             showProviderPicker = false,
                             validationError = "Selected provider is not available.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -461,12 +470,15 @@ class SettingsViewModel(
                             apiKeyDraft = if (switchedProvider) "" else it.apiKeyDraft,
                             isApiKeyVisible = if (switchedProvider) false else it.isApiKeyVisible,
                             validationError = null,
-                            statusMessage = if (needsModelReset) {
-                                "Provider updated. Model reset to $newModel."
-                            } else {
-                                "Provider updated."
-                            },
                         )
+                    }
+                    if (needsModelReset) {
+                        toastManager.show(
+                            message = "Provider updated. Model reset to $newModel.",
+                            type = ToastType.Info,
+                        )
+                    } else {
+                        toastManager.show("Provider updated.", type = ToastType.Success)
                     }
                 }
             }
@@ -487,7 +499,6 @@ class SettingsViewModel(
                         it.copy(
                             showModelPicker = false,
                             validationError = "Model name cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -501,9 +512,9 @@ class SettingsViewModel(
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
                             validationError = null,
-                            statusMessage = "Model name saved.",
                         )
                     }
+                    toastManager.show("Model name saved.", type = ToastType.Success)
                 }
             }
 
@@ -523,7 +534,6 @@ class SettingsViewModel(
                         it.copy(
                             showSummarizationModelPicker = false,
                             validationError = "Summarization model name cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -537,9 +547,9 @@ class SettingsViewModel(
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
                             validationError = null,
-                            statusMessage = "Summarization model saved.",
                         )
                     }
+                    toastManager.show("Summarization model saved.", type = ToastType.Success)
                 }
             }
 
@@ -592,7 +602,6 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = "API key cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -607,9 +616,9 @@ class SettingsViewModel(
                             isApiKeyVisible = false,
                             isSaving = false,
                             validationError = null,
-                            statusMessage = "API key saved securely.",
                         )
                     }
+                    toastManager.show("API key saved securely.", type = ToastType.Success)
                     _events.trySend(SettingsEvent.Feedback("API key saved securely."))
                 }
             }
@@ -636,19 +645,10 @@ class SettingsViewModel(
                         it.copy(
                             isSaving = false,
                             validationError = null,
-                            statusMessage = "API key cleared.",
                         )
                     }
+                    toastManager.show("API key cleared.", type = ToastType.Success)
                     _events.trySend(SettingsEvent.Feedback("API key cleared."))
-                }
-            }
-
-            SettingsAction.DismissFeedback -> {
-                _uiState.update {
-                    it.copy(
-                        validationError = null,
-                        statusMessage = null,
-                    )
                 }
             }
 
@@ -668,7 +668,6 @@ class SettingsViewModel(
                         it.copy(
                             showChatSttModelPicker = false,
                             validationError = "Chat STT model name cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -682,9 +681,9 @@ class SettingsViewModel(
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
                             validationError = null,
-                            statusMessage = "Chat STT model saved.",
                         )
                     }
+                    toastManager.show("Chat STT model saved.", type = ToastType.Success)
                 }
             }
 
@@ -704,7 +703,6 @@ class SettingsViewModel(
                         it.copy(
                             showChatTtsModelPicker = false,
                             validationError = "Chat TTS model name cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -718,9 +716,9 @@ class SettingsViewModel(
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
                             validationError = null,
-                            statusMessage = "Chat TTS model saved.",
                         )
                     }
+                    toastManager.show("Chat TTS model saved.", type = ToastType.Success)
                 }
             }
 
@@ -739,7 +737,6 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = "Chat TTS Voice ID cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -751,9 +748,9 @@ class SettingsViewModel(
                             chatTtsVoiceId = draft,
                             chatTtsVoiceIdDraft = draft,
                             validationError = null,
-                            statusMessage = "Chat TTS Voice ID saved.",
                         )
                     }
+                    toastManager.show("Chat TTS Voice ID saved.", type = ToastType.Success)
                 }
             }
 
@@ -772,7 +769,6 @@ class SettingsViewModel(
                         it.copy(
                             showChatAgentProviderPicker = false,
                             validationError = "Chat Agent provider cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -783,7 +779,6 @@ class SettingsViewModel(
                         it.copy(
                             showChatAgentProviderPicker = false,
                             validationError = "Selected Chat Agent provider is not available.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -812,12 +807,15 @@ class SettingsViewModel(
                             chatAgentApiKeyDraft = if (switchedProvider) "" else it.chatAgentApiKeyDraft,
                             isChatAgentApiKeyVisible = if (switchedProvider) false else it.isChatAgentApiKeyVisible,
                             validationError = null,
-                            statusMessage = if (needsModelReset) {
-                                "Chat Agent provider updated. Model reset to $newModel."
-                            } else {
-                                "Chat Agent provider updated."
-                            },
                         )
+                    }
+                    if (needsModelReset) {
+                        toastManager.show(
+                            message = "Chat Agent provider updated. Model reset to $newModel.",
+                            type = ToastType.Info,
+                        )
+                    } else {
+                        toastManager.show("Chat Agent provider updated.", type = ToastType.Success)
                     }
                 }
             }
@@ -838,7 +836,6 @@ class SettingsViewModel(
                         it.copy(
                             showChatAgentModelPicker = false,
                             validationError = "Chat Agent model name cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -852,9 +849,9 @@ class SettingsViewModel(
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
                             validationError = null,
-                            statusMessage = "Chat Agent model saved.",
                         )
                     }
+                    toastManager.show("Chat Agent model saved.", type = ToastType.Success)
                 }
             }
 
@@ -883,7 +880,6 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = "OpenRouter API key cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -897,9 +893,9 @@ class SettingsViewModel(
                             isOpenRouterApiKeyVisible = false,
                             isSaving = false,
                             validationError = null,
-                            statusMessage = "OpenRouter API key saved securely.",
                         )
                     }
+                    toastManager.show("OpenRouter API key saved securely.", type = ToastType.Success)
                     _events.trySend(SettingsEvent.Feedback("OpenRouter API key saved securely."))
                 }
             }
@@ -925,9 +921,9 @@ class SettingsViewModel(
                         it.copy(
                             isSaving = false,
                             validationError = null,
-                            statusMessage = "OpenRouter API key cleared.",
                         )
                     }
+                    toastManager.show("OpenRouter API key cleared.", type = ToastType.Success)
                     _events.trySend(SettingsEvent.Feedback("OpenRouter API key cleared."))
                 }
             }
@@ -951,7 +947,6 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             validationError = "Chat Agent API key cannot be blank.",
-                            statusMessage = null,
                         )
                     }
                     return
@@ -966,9 +961,9 @@ class SettingsViewModel(
                             isChatAgentApiKeyVisible = false,
                             isSaving = false,
                             validationError = null,
-                            statusMessage = "Chat Agent API key saved securely.",
                         )
                     }
+                    toastManager.show("Chat Agent API key saved securely.", type = ToastType.Success)
                     _events.trySend(SettingsEvent.Feedback("Chat Agent API key saved securely."))
                 }
             }
@@ -995,9 +990,9 @@ class SettingsViewModel(
                         it.copy(
                             isSaving = false,
                             validationError = null,
-                            statusMessage = "Chat Agent API key cleared.",
                         )
                     }
+                    toastManager.show("Chat Agent API key cleared.", type = ToastType.Success)
                     _events.trySend(SettingsEvent.Feedback("Chat Agent API key cleared."))
                 }
             }
@@ -1145,9 +1140,9 @@ class SettingsViewModel(
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
                             validationError = null,
-                            statusMessage = "Custom model saved.",
                         )
                     }
+                    toastManager.show("Custom model saved.", type = ToastType.Success)
                 }
             }
 
@@ -1158,7 +1153,7 @@ class SettingsViewModel(
                         role = action.role,
                         modelId = action.modelId,
                     )
-                    _uiState.update { it.copy(statusMessage = "Custom model deleted.") }
+                    toastManager.show("Custom model deleted.", type = ToastType.Success)
                 }
             }
         }
@@ -1345,14 +1340,14 @@ class SettingsViewModel(
                     it.copy(
                         additionalSystemPromptDraft = promptOverride ?: AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
                         validationError = null,
-                        statusMessage = "Additional system prompt updated.",
                     )
                 }
+                toastManager.show("Additional system prompt updated.", type = ToastType.Success)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
                 _uiState.update {
-                    it.copy(validationError = "Could not update the additional system prompt.", statusMessage = null)
+                    it.copy(validationError = "Could not update the additional system prompt.")
                 }
             } finally {
                 _uiState.update { it.copy(isSavingAdditionalSystemPrompt = false) }
@@ -1378,14 +1373,14 @@ class SettingsViewModel(
                         summarizationSystemPromptDraft = promptOverride
                             ?: AppSettings.DEFAULT_SUMMARIZATION_SYSTEM_PROMPT,
                         validationError = null,
-                        statusMessage = "Summarization prompt updated.",
                     )
                 }
+                toastManager.show("Summarization prompt updated.", type = ToastType.Success)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
                 _uiState.update {
-                    it.copy(validationError = "Could not update the summarization prompt.", statusMessage = null)
+                    it.copy(validationError = "Could not update the summarization prompt.")
                 }
             } finally {
                 _uiState.update { it.copy(isSavingSummarizationSystemPrompt = false) }
@@ -1415,14 +1410,14 @@ class SettingsViewModel(
                         chatAdditionalSystemPromptDraft = promptOverride
                             ?: AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
                         validationError = null,
-                        statusMessage = "Chat additional system prompt updated.",
                     )
                 }
+                toastManager.show("Chat additional system prompt updated.", type = ToastType.Success)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
                 _uiState.update {
-                    it.copy(validationError = "Could not update the Chat additional system prompt.", statusMessage = null)
+                    it.copy(validationError = "Could not update the Chat additional system prompt.")
                 }
             } finally {
                 _uiState.update { it.copy(isSavingChatAdditionalSystemPrompt = false) }

@@ -419,22 +419,6 @@ private fun ChatConversationContent(
             }
         }
 
-        state.errorMessage?.let { error ->
-            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                ErrorCard(
-                    title = "Chat Error",
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = error, style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { onAction(ChatAction.DismissError) }) {
-                            Text("Dismiss")
-                        }
-                    }
-                }
-            }
-        }
-
         if (state.turnStage != ChatTurnStage.IDLE) {
             Column(
                 modifier = Modifier

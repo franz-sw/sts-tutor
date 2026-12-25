@@ -1,5 +1,9 @@
 package de.franzsw.ststutor.settings.presentation
 
+import de.franzsw.ststutor.core.presentation.platform.ToastManager
+import de.franzsw.ststutor.core.presentation.platform.ToastMessage
+import de.franzsw.ststutor.core.presentation.platform.ToastType
+import de.franzsw.ststutor.core.presentation.util.UiText
 import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 import de.franzsw.ststutor.core.usage.domain.UsageCategory
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
@@ -20,7 +24,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -464,7 +470,12 @@ class SettingsViewModelTest {
     @Test
     fun savingAndClearingApiKeyUpdatesReadinessAndConfirmationState() = runTest {
         val repository = FakeSettingsRepository()
-        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+        val toastManager = ToastManager()
+        val toasts = mutableListOf<ToastMessage>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            toastManager.messages.toList(toasts)
+        }
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog(), toastManager = toastManager)
 
         viewModel.onAction(SettingsAction.UpdateApiKeyDraft("xai-test-key-123"))
         viewModel.onAction(SettingsAction.SaveApiKey)
@@ -474,7 +485,8 @@ class SettingsViewModelTest {
         assertFalse(afterSave.isApiKeyVisible)
         assertTrue(afterSave.hasApiKey)
         assertTrue(afterSave.isReadyForSession)
-        assertNotNull(afterSave.statusMessage)
+        assertEquals(UiText.DynamicString("API key saved securely."), toasts.lastOrNull()?.text)
+        assertEquals(ToastType.Success, toasts.lastOrNull()?.type)
         assertEquals("xai-test-key-123", repository.storedKey("grok_voice"))
 
         viewModel.onAction(SettingsAction.RequestClearApiKey)
@@ -485,7 +497,10 @@ class SettingsViewModelTest {
         assertFalse(afterClear.showClearApiKeyDialog)
         assertFalse(afterClear.hasApiKey)
         assertFalse(afterClear.isReadyForSession)
+        assertEquals(UiText.DynamicString("API key cleared."), toasts.lastOrNull()?.text)
+        assertEquals(ToastType.Success, toasts.lastOrNull()?.type)
         assertNull(repository.storedKey("grok_voice"))
+        collectJob.cancel()
     }
 
     @Test
@@ -511,7 +526,12 @@ class SettingsViewModelTest {
     @Test
     fun selectingProviderWithUnsupportedModelResetsToProviderDefault() = runTest {
         val repository = FakeSettingsRepository()
-        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+        val toastManager = ToastManager()
+        val toasts = mutableListOf<ToastMessage>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            toastManager.messages.toList(toasts)
+        }
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog(), toastManager = toastManager)
 
         viewModel.onAction(SettingsAction.SelectModel("grok-voice-latest"))
         assertEquals("grok-voice-latest", viewModel.uiState.value.modelName)
@@ -526,7 +546,9 @@ class SettingsViewModelTest {
         )
         assertEquals("other_voice", repository.currentSettings().providerId)
         assertEquals("other-voice-1.0", repository.currentSettings().modelName)
-        assertNotNull(state.statusMessage)
+        assertEquals(ToastType.Info, toasts.lastOrNull()?.type)
+        assertTrue((toasts.lastOrNull()?.text as? UiText.DynamicString)?.value.orEmpty().contains("Model reset"))
+        collectJob.cancel()
     }
 
     @Test
@@ -553,7 +575,12 @@ class SettingsViewModelTest {
                 modelName = "grok-voice-4.0",
             ),
         )
-        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+        val toastManager = ToastManager()
+        val toasts = mutableListOf<ToastMessage>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            toastManager.messages.toList(toasts)
+        }
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog(), toastManager = toastManager)
 
         val state = viewModel.uiState.value
         assertEquals("grok_voice", state.providerId)
@@ -563,8 +590,9 @@ class SettingsViewModelTest {
             listOf("grok-voice-3.0", "grok-voice-latest"),
             state.availableModels.map { it.id },
         )
-        assertNotNull(state.statusMessage)
-        assertTrue(state.statusMessage.orEmpty().contains("no longer available"))
+        assertEquals(ToastType.Info, toasts.lastOrNull()?.type)
+        assertTrue((toasts.lastOrNull()?.text as? UiText.DynamicString)?.value.orEmpty().contains("no longer available"))
+        collectJob.cancel()
     }
 
     @Test

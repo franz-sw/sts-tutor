@@ -42,6 +42,7 @@ val chatModule = module {
             audioPlayer = get(),
             audioStorage = get(),
             usagePort = getOrNull(),
+            toastManager = get(),
         )
     }
 }
