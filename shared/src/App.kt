@@ -9,9 +9,8 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Dataset
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.ChatBubble
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Dataset
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -31,6 +30,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import de.franzsw.ststutor.chat.presentation.chatEntries
+import de.franzsw.ststutor.core.presentation.design_system.icons.GraphicEqOutlined
 import de.franzsw.ststutor.core.presentation.design_system.theme.AppTheme
 import de.franzsw.ststutor.core.presentation.navigation.AppRoute
 import de.franzsw.ststutor.core.presentation.navigation.ChatRoute
@@ -57,13 +57,13 @@ private val topLevelDestinations = listOf(
         route = LiveTutorRoute,
         label = "Live",
         selectedIcon = Icons.Filled.GraphicEq,
-        unselectedIcon = Icons.Outlined.GraphicEq,
+        unselectedIcon = GraphicEqOutlined,
     ),
     TopLevelDestination(
         route = ChatRoute,
         label = "Chat",
         selectedIcon = Icons.Filled.ChatBubble,
-        unselectedIcon = Icons.Outlined.ChatBubble,
+        unselectedIcon = Icons.Outlined.ChatBubbleOutline,
     ),
     // No Icons.Filled.Database in material-icons-extended; Dataset is the database-cylinder analog.
     TopLevelDestination(
