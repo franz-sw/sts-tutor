@@ -20,7 +20,7 @@ import de.franzsw.ststutor.core.presentation.design_system.components.CustomElev
 import de.franzsw.ststutor.core.presentation.design_system.components.DefaultLoadingScreen
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
 import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
-import de.franzsw.ststutor.core.usage.domain.ModelUsage
+import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 
 @Composable
 fun SettingsStatsScreen(
@@ -49,7 +49,7 @@ fun SettingsStatsScreen(
 
 @Composable
 internal fun UsageSummaryCard(
-    usageByModel: List<ModelUsage>,
+    usageByModel: List<CategoryModelUsage>,
     modifier: Modifier = Modifier,
 ) {
     CustomElevatedCard(modifier = modifier.fillMaxWidth()) {
@@ -89,15 +89,15 @@ internal fun UsageSummaryCard(
                         ) {
                             UsageMetricColumn(
                                 label = "Today",
-                                value = formatUsageDuration(usage.dailySeconds),
+                                value = formatUsageDuration(usage.daily.seconds),
                             )
                             UsageMetricColumn(
                                 label = "This month",
-                                value = formatUsageDuration(usage.monthlySeconds),
+                                value = formatUsageDuration(usage.monthly.seconds),
                             )
                             UsageMetricColumn(
                                 label = "Total",
-                                value = formatUsageDuration(usage.totalSeconds),
+                                value = formatUsageDuration(usage.total.seconds),
                             )
                         }
                     }

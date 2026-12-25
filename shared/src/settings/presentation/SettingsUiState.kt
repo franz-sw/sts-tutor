@@ -1,6 +1,6 @@
 package de.franzsw.ststutor.settings.presentation
 
-import de.franzsw.ststutor.core.usage.domain.ModelUsage
+import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
@@ -67,7 +67,7 @@ data class SettingsUiState(
     val statusMessage: String? = null,
     val isSaving: Boolean = false,
     val isLoading: Boolean = true,
-    val usageByModel: List<ModelUsage> = emptyList(),
+    val usageByModel: List<CategoryModelUsage> = emptyList(),
     val selectedPromptTab: PromptEditorTab = PromptEditorTab.LIVE,
     val additionalSystemPrompt: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,
     val additionalSystemPromptDraft: String = AppSettings.DEFAULT_ADDITIONAL_SYSTEM_PROMPT,

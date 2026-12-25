@@ -159,7 +159,10 @@ val appModule = module {
             override fun observeDailyUsageSeconds(modelName: String): Flow<Long> =
                 usageRepository.observeUsage()
                     .map { entries ->
-                        entries.firstOrNull { it.modelName == modelName }?.dailySeconds ?: 0L
+                        entries.firstOrNull {
+                            it.category == de.franzsw.ststutor.core.usage.domain.UsageCategory.STS &&
+                                it.modelName == modelName
+                        }?.daily?.seconds ?: 0L
                     }
                     .distinctUntilChanged()
 

@@ -1,6 +1,8 @@
 package de.franzsw.ststutor.settings.presentation
 
-import de.franzsw.ststutor.core.usage.domain.ModelUsage
+import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
+import de.franzsw.ststutor.core.usage.domain.UsageCategory
+import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import de.franzsw.ststutor.core.usage.domain.UsageRepository
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
@@ -568,17 +570,18 @@ class SettingsViewModelTest {
         val repository = FakeSettingsRepository()
         val usageFlow = MutableStateFlow(
             listOf(
-                ModelUsage(
+                CategoryModelUsage(
+                    category = UsageCategory.STS,
                     modelName = "grok-voice-3.0",
-                    dailySeconds = 60L,
-                    monthlySeconds = 300L,
-                    totalSeconds = 900L,
+                    daily = UsageMetrics(seconds = 60L),
+                    monthly = UsageMetrics(seconds = 300L),
+                    total = UsageMetrics(seconds = 900L),
                 ),
             ),
         )
         val usageRepository = object : UsageRepository {
-            override fun observeUsage(): Flow<List<ModelUsage>> = usageFlow
-            override suspend fun addUsage(modelName: String, seconds: Long) = Unit
+            override fun observeUsage(): Flow<List<CategoryModelUsage>> = usageFlow
+            override suspend fun recordUsage(category: UsageCategory, modelName: String, metrics: UsageMetrics) = Unit
         }
         val viewModel = SettingsViewModel(
             settingsRepository = repository,
@@ -587,9 +590,9 @@ class SettingsViewModelTest {
         )
 
         assertEquals(1, viewModel.uiState.value.usageByModel.size)
-        assertEquals(60L, viewModel.uiState.value.usageByModel.single().dailySeconds)
-        assertEquals(300L, viewModel.uiState.value.usageByModel.single().monthlySeconds)
-        assertEquals(900L, viewModel.uiState.value.usageByModel.single().totalSeconds)
+        assertEquals(60L, viewModel.uiState.value.usageByModel.single().daily.seconds)
+        assertEquals(300L, viewModel.uiState.value.usageByModel.single().monthly.seconds)
+        assertEquals(900L, viewModel.uiState.value.usageByModel.single().total.seconds)
     }
 
     @Test
