@@ -3,13 +3,17 @@ package de.franzsw.ststutor.settings.presentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,35 +70,51 @@ fun SettingsRoot(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val appVersion = rememberAppVersion()
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        LCHeadline(name = "Settings")
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LCHeadline(name = "Settings")
 
-        DefaultClickableItem(
-            icon = null,
-            description = "Setup",
-            onClick = { onOpenSetup() },
-        )
-        DefaultClickableItem(
-            icon = null,
-            description = "Prompt",
-            onClick = { onOpenPrompt() },
-        )
-        DefaultClickableItem(
-            icon = null,
-            description = "Stats",
-            onClick = { onOpenStats() },
-        )
-        DefaultClickableItem(
-            icon = null,
-            description = "Check for Updates",
-            onClick = { uriHandler.openUri("https://github.com/franz-sw/sts-tutor/releases") },
-            hasDivider = false,
+            DefaultClickableItem(
+                icon = null,
+                description = "Setup",
+                onClick = { onOpenSetup() },
+            )
+            DefaultClickableItem(
+                icon = null,
+                description = "Prompt",
+                onClick = { onOpenPrompt() },
+            )
+            DefaultClickableItem(
+                icon = null,
+                description = "Stats",
+                onClick = { onOpenStats() },
+            )
+            DefaultClickableItem(
+                icon = null,
+                description = "Check for Updates",
+                onClick = { uriHandler.openUri("https://github.com/franz-sw/sts-tutor/releases") },
+                hasDivider = false,
+            )
+        }
+        Text(
+            text = "Version $appVersion",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
         )
     }
 }
