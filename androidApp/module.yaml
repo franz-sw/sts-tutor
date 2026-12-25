@@ -12,6 +12,6 @@ settings:
   android:
     namespace: de.franzsw.ststutor
     applicationId: de.franzsw.ststutor
-    versionCode: 6
-    versionName: "0.5.1"
+    versionCode: 7
+    versionName: "0.5.2"
     signing: enabled
