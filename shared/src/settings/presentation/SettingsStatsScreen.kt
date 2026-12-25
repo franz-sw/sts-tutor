@@ -12,8 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,33 +60,38 @@ private fun LiveStatsCard(
     modifier: Modifier = Modifier,
 ) {
     CustomElevatedCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Live",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (!projection.hasLiveUsage) {
-                EmptyStatsHint()
-            } else {
-                if (projection.liveStsRows.isNotEmpty()) {
-                    SectionLabel("STS")
-                    projection.liveStsRows.forEach { row ->
-                        StatsModelRowView(row = row)
+        Column {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Live",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!projection.hasLiveUsage) {
+                    EmptyStatsHint()
+                } else {
+                    if (projection.liveStsRows.isNotEmpty()) {
+                        SectionLabel("STS")
+                        projection.liveStsRows.forEach { row ->
+                            StatsModelRowView(row = row)
+                        }
+                    }
+                    if (projection.liveStsRows.isNotEmpty() && projection.liveSummarizationRows.isNotEmpty()) {
+                        HorizontalDivider()
+                    }
+                    if (projection.liveSummarizationRows.isNotEmpty()) {
+                        SectionLabel("Summarization")
+                        projection.liveSummarizationRows.forEach { row ->
+                            StatsModelRowView(row = row)
+                        }
                     }
                 }
-                if (projection.liveStsRows.isNotEmpty() && projection.liveSummarizationRows.isNotEmpty()) {
-                    HorizontalDivider()
-                }
-                if (projection.liveSummarizationRows.isNotEmpty()) {
-                    SectionLabel("Summarization")
-                    projection.liveSummarizationRows.forEach { row ->
-                        StatsModelRowView(row = row)
-                    }
-                }
+            }
+            projection.liveAccumulatedCostUsd?.let { accumulatedCost ->
+                AccumulatedCostRow(costUsd = accumulatedCost)
             }
         }
     }
@@ -96,33 +103,38 @@ private fun ChatStatsCard(
     modifier: Modifier = Modifier,
 ) {
     CustomElevatedCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Chat",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (!projection.hasChatUsage) {
-                EmptyStatsHint()
-            } else {
-                val sections = listOf(
-                    "STT" to projection.chatSttRows,
-                    "TTS" to projection.chatTtsRows,
-                    "Agent" to projection.chatAgentRows,
-                ).filter { it.second.isNotEmpty() }
+        Column {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Chat",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!projection.hasChatUsage) {
+                    EmptyStatsHint()
+                } else {
+                    val sections = listOf(
+                        "STT" to projection.chatSttRows,
+                        "TTS" to projection.chatTtsRows,
+                        "Agent" to projection.chatAgentRows,
+                    ).filter { it.second.isNotEmpty() }
 
-                sections.forEachIndexed { index, (title, rows) ->
-                    if (index > 0) {
-                        HorizontalDivider()
-                    }
-                    SectionLabel(title)
-                    rows.forEach { row ->
-                        StatsModelRowView(row = row)
+                    sections.forEachIndexed { index, (title, rows) ->
+                        if (index > 0) {
+                            HorizontalDivider()
+                        }
+                        SectionLabel(title)
+                        rows.forEach { row ->
+                            StatsModelRowView(row = row)
+                        }
                     }
                 }
+            }
+            projection.chatAccumulatedCostUsd?.let { accumulatedCost ->
+                AccumulatedCostRow(costUsd = accumulatedCost)
             }
         }
     }
@@ -134,31 +146,65 @@ private fun TotalStatsCard(
     modifier: Modifier = Modifier,
 ) {
     CustomElevatedCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Total",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (!projection.hasTotalUsage) {
-                EmptyStatsHint()
-            } else {
-                val rows = listOfNotNull(
-                    projection.totalStsRow,
-                    projection.totalTtsRow,
-                    projection.totalSttRow,
-                    projection.totalLlmRow,
+        Column {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Total",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                rows.forEachIndexed { index, row ->
-                    if (index > 0) {
-                        HorizontalDivider()
+                if (!projection.hasTotalUsage) {
+                    EmptyStatsHint()
+                } else {
+                    val rows = listOfNotNull(
+                        projection.totalStsRow,
+                        projection.totalTtsRow,
+                        projection.totalSttRow,
+                        projection.totalLlmRow,
+                    )
+                    rows.forEachIndexed { index, row ->
+                        if (index > 0) {
+                            HorizontalDivider()
+                        }
+                        StatsModelRowView(row = row)
                     }
-                    StatsModelRowView(row = row)
                 }
             }
+            projection.totalAccumulatedCostUsd?.let { accumulatedCost ->
+                AccumulatedCostRow(costUsd = accumulatedCost)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccumulatedCostRow(costUsd: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Accumulated cost",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = costUsd,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

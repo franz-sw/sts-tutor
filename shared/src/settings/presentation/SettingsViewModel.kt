@@ -1257,6 +1257,8 @@ class SettingsViewModel(
         val ttsEntries = usage.filter { it.category == UsageCategory.TTS }
         val chatAgentEntries = usage.filter { it.category == UsageCategory.CHAT_AGENT }
         val llmEntries = summarizationEntries + chatAgentEntries
+        val liveEntries = stsEntries + summarizationEntries
+        val chatEntries = sttEntries + ttsEntries + chatAgentEntries
 
         return SettingsStatsProjection(
             liveStsRows = stsEntries.map { toRow(it.modelName, it.category, it.daily, it.monthly, it.total) },
@@ -1268,7 +1270,15 @@ class SettingsViewModel(
             totalTtsRow = aggregateRow("TTS", UsageCategory.TTS, ttsEntries),
             totalSttRow = aggregateRow("STT", UsageCategory.STT, sttEntries),
             totalLlmRow = aggregateRow("LLM", UsageCategory.CHAT_AGENT, llmEntries),
+            liveAccumulatedCostUsd = formatAccumulatedCost(liveEntries),
+            chatAccumulatedCostUsd = formatAccumulatedCost(chatEntries),
+            totalAccumulatedCostUsd = formatAccumulatedCost(liveEntries + chatEntries),
         )
+    }
+
+    private fun formatAccumulatedCost(entries: List<CategoryModelUsage>): String? {
+        if (entries.isEmpty()) return null
+        return formatUsdCost(entries.sumOf { it.total.costUsd })
     }
 
     private fun aggregateRow(

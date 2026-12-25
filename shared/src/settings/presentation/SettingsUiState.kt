@@ -31,6 +31,9 @@ data class SettingsStatsProjection(
     val totalTtsRow: StatsModelRow? = null,
     val totalSttRow: StatsModelRow? = null,
     val totalLlmRow: StatsModelRow? = null,
+    val liveAccumulatedCostUsd: String? = null,
+    val chatAccumulatedCostUsd: String? = null,
+    val totalAccumulatedCostUsd: String? = null,
 ) {
     val hasLiveUsage: Boolean get() = liveStsRows.isNotEmpty() || liveSummarizationRows.isNotEmpty()
     val hasChatUsage: Boolean get() = chatSttRows.isNotEmpty() || chatTtsRows.isNotEmpty() || chatAgentRows.isNotEmpty()
