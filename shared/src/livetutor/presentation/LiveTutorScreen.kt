@@ -29,7 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Switch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -142,6 +142,10 @@ fun LiveTutorScreen(
     modifier: Modifier = Modifier,
 ) {
     val minorIssuesListState = rememberLazyListState()
+    val isActiveSession = state.connectionState == TutorConnectionState.CONNECTING ||
+        state.connectionState == TutorConnectionState.CONNECTED
+    val hasMinorFeedback = state.visibleMinorIssues.isNotEmpty()
+    val showMinorFeedbackSection = isActiveSession || hasMinorFeedback
     val newestMinorIssueId = state.visibleMinorIssues.firstOrNull()?.id
     LaunchedEffect(newestMinorIssueId) {
         if (newestMinorIssueId != null) {
@@ -199,13 +203,13 @@ fun LiveTutorScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        MinorIssuesFeedHeader(issueCount = state.visibleMinorIssues.size)
+        if (showMinorFeedbackSection) {
+            MinorIssuesFeedHeader(issueCount = state.visibleMinorIssues.size)
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         if (state.visibleMinorIssues.isEmpty()) {
-            val isActiveSession = state.connectionState == TutorConnectionState.CONNECTING ||
-                state.connectionState == TutorConnectionState.CONNECTED
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -673,38 +677,25 @@ private fun VoiceStatusSection(
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Checkbox(
-                            checked = state.includeVocabularyInSession,
-                            onCheckedChange = { enabled ->
-                                onAction(LiveTutorAction.SetIncludeVocabularyInSession(enabled))
-                            },
-                        )
-                        Text(
-                            text = "Include vocabulary in this session",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Checkbox(
-                            checked = state.useAdditionalSystemPrompt,
-                            onCheckedChange = { enabled ->
-                                onAction(LiveTutorAction.SetUseAdditionalSystemPrompt(enabled))
-                            },
-                        )
-                        Text(
-                            text = "Use additional prompt",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                    SessionToggleRow(
+                        title = "Include vocabulary",
+                        subtitle = "Reinforce tracked words and save new ones.",
+                        checked = state.includeVocabularyInSession,
+                        onCheckedChange = { enabled ->
+                            onAction(LiveTutorAction.SetIncludeVocabularyInSession(enabled))
+                        },
+                    )
+                    HorizontalDivider()
+                    SessionToggleRow(
+                        title = "Use additional prompt",
+                        subtitle = "Apply your custom system prompt instructions.",
+                        checked = state.useAdditionalSystemPrompt,
+                        onCheckedChange = { enabled ->
+                            onAction(LiveTutorAction.SetUseAdditionalSystemPrompt(enabled))
+                        },
+                    )
                 }
             }
         }
@@ -736,6 +727,42 @@ private fun SessionElapsedCounter(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )
+}
+
+@Composable
+private fun SessionToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
 }
 
 @Composable
