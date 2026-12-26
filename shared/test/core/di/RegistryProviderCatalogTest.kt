@@ -1,6 +1,8 @@
 package de.franzsw.ststutor.core.di
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.pricing.BuiltInModelRates
+import de.franzsw.ststutor.core.pricing.BuiltInReasoningSupport
 import de.franzsw.ststutor.core.pricing.InMemoryOpenRouterModelCache
 import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
 import de.franzsw.ststutor.livetutor.domain.DefaultProviderRegistry
@@ -78,11 +80,13 @@ class RegistryProviderCatalogTest {
                     id = "grok-voice-3.0",
                     displayName = "Grok Voice 3.0",
                     pricing = BuiltInModelRates.lookup("grok-voice-3.0"),
+                    supportedReasoningEfforts = BuiltInReasoningSupport.supportedEfforts("grok-voice-3.0"),
                 ),
                 de.franzsw.ststutor.settings.domain.ProviderModelOption(
                     id = "grok-voice-latest",
                     displayName = "Grok Voice (Latest)",
                     pricing = BuiltInModelRates.lookup("grok-voice-latest"),
+                    supportedReasoningEfforts = BuiltInReasoningSupport.supportedEfforts("grok-voice-latest"),
                 ),
             ),
             catalog.modelsForProvider("grok_voice"),
@@ -150,6 +154,77 @@ class RegistryProviderCatalogTest {
         assertEquals(listOf("grok_voice", "openrouter"), catalog.availableChatAgentProviders().map { it.id })
         assertEquals(listOf("grok-4.7", "grok-4.6"), catalog.chatAgentModelsForProvider("grok_voice").map { it.id })
         assertEquals("grok-4.7", catalog.defaultChatAgentModelNameForProvider("grok_voice"))
+    }
+
+    @Test
+    fun reasoningSupportResolvesBuiltInUnsupportedAndOpenRouterMetadata() = runTest {
+        val stub = StubProvider(
+            id = "grok_voice",
+            displayName = "xAI",
+            supportedModels = listOf(ModelOption(id = "grok-voice-3.0", displayName = "Grok Voice 3.0")),
+            defaultModelName = "grok-voice-3.0",
+            supportedSummarizationModels = listOf(
+                ModelOption(id = "grok-4.7", displayName = "Grok 4.7"),
+                ModelOption(id = "grok-4.20-non-reasoning", displayName = "Grok 4.20 Non-Reasoning"),
+                ModelOption(id = "custom-acme-model", displayName = "Custom Acme"),
+            ),
+            defaultSummarizationModelName = "grok-4.7",
+        )
+        val catalog = RegistryProviderCatalog(DefaultProviderRegistry(listOf(stub)))
+
+        val summarization = catalog.summarizationModelsForProvider("grok_voice")
+        val grok47 = summarization.first { it.id == "grok-4.7" }
+        assertEquals(
+            setOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.XHIGH),
+            grok47.supportedReasoningEfforts,
+        )
+        assertTrue(grok47.reasoningMandatory)
+
+        // Bundled non-reasoning and unknown/custom models report no support.
+        assertTrue(summarization.first { it.id == "grok-4.20-non-reasoning" }.supportedReasoningEfforts.isEmpty())
+        assertTrue(summarization.first { it.id == "custom-acme-model" }.supportedReasoningEfforts.isEmpty())
+
+        // Voice models expose the Grok binary scale without the mandatory flag.
+        val voice = catalog.modelsForProvider("grok_voice").single()
+        assertEquals(
+            setOf(ReasoningEffort.NONE, ReasoningEffort.HIGH),
+            voice.supportedReasoningEfforts,
+        )
+        assertEquals(false, voice.reasoningMandatory)
+
+        // OpenRouter catalog metadata wins, with mandatory excluding "none".
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "data": [
+                        {
+                          "id": "some/mandatory-model",
+                          "name": "Mandatory Model",
+                          "reasoning": {
+                            "mandatory": true,
+                            "supported_efforts": ["high", "low", "none"],
+                            "default_effort": "high"
+                          }
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val openRouterCatalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(stub)),
+            openRouterCatalogClient = OpenRouterModelCatalogClient(HttpClient(engine), InMemoryOpenRouterModelCache()),
+        )
+        val searched = openRouterCatalog.searchModels("openrouter", ModelRole.CHAT_AGENT, "mandatory").getOrThrow()
+        val mandatoryModel = searched.single { it.id == "some/mandatory-model" }
+        assertEquals(
+            setOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+            mandatoryModel.supportedReasoningEfforts,
+        )
+        assertTrue(mandatoryModel.reasoningMandatory)
     }
 
     @Test

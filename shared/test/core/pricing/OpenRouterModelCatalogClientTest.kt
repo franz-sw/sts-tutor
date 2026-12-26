@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,6 +79,99 @@ class OpenRouterModelCatalogClientTest {
         val cachedPricing = client.getCachedPricing("openai/gpt-4o-mini")
         assertEquals(0.15, cachedPricing?.inputUsdPer1M!!, 1e-6)
         assertEquals(listOf("openai/gpt-4o-mini"), client.searchCached("4o").map { it.id })
+    }
+
+    @Test
+    fun fetchesParsesReasoningSupportAndCachesItWithPricing() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "data": [
+                        {
+                          "id": "openai/gpt-5.4",
+                          "name": "GPT-5.4",
+                          "pricing": { "prompt": "0.0000025", "completion": "0.000015" },
+                          "reasoning": {
+                            "mandatory": false,
+                            "default_enabled": false,
+                            "supported_efforts": ["xhigh", "high", "medium", "low", "none"],
+                            "default_effort": "medium"
+                          }
+                        },
+                        {
+                          "id": "x-ai/grok-4.7",
+                          "name": "Grok 4.7",
+                          "reasoning": {
+                            "mandatory": true,
+                            "supported_efforts": ["xhigh", "high", "medium", "low", "none"],
+                            "default_effort": "high"
+                          }
+                        },
+                        {
+                          "id": "openai/gpt-6-luna",
+                          "name": "GPT-6 Luna",
+                          "reasoning": {
+                            "mandatory": false,
+                            "supported_efforts": ["max", "xhigh", "high", "medium", "low", "none"],
+                            "default_effort": "medium"
+                          }
+                        },
+                        {
+                          "id": "some/non-reasoning-model",
+                          "name": "Plain Model"
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val cache = InMemoryOpenRouterModelCache()
+        val client = OpenRouterModelCatalogClient(HttpClient(engine), cache)
+
+        val models = client.fetchModels().getOrThrow()
+        assertEquals(4, models.size)
+
+        val gpt54 = models.first { it.id == "openai/gpt-5.4" }
+        assertEquals(listOf("xhigh", "high", "medium", "low", "none"), gpt54.reasoningSupportedEfforts)
+        assertEquals("medium", gpt54.reasoningDefaultEffort)
+        assertEquals(false, gpt54.reasoningMandatory)
+        assertEquals(
+            setOf(
+                ReasoningEffort.NONE,
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.XHIGH,
+            ),
+            gpt54.resolvedReasoningEfforts(),
+        )
+
+        // Mandatory reasoning excludes "none" from the offered efforts.
+        val grok47 = models.first { it.id == "x-ai/grok-4.7" }
+        assertEquals(true, grok47.reasoningMandatory)
+        assertEquals(
+            setOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.XHIGH),
+            grok47.resolvedReasoningEfforts(),
+        )
+
+        // Provider-only levels this app does not offer ("max") are dropped.
+        val luna = models.first { it.id == "openai/gpt-6-luna" }
+        assertTrue(ReasoningEffort.NONE in luna.resolvedReasoningEfforts())
+        assertEquals(5, luna.resolvedReasoningEfforts().size)
+
+        // Models without a reasoning block report no support.
+        val plain = models.first { it.id == "some/non-reasoning-model" }
+        assertTrue(plain.resolvedReasoningEfforts().isEmpty())
+        assertEquals(false, plain.reasoningMandatory)
+        assertEquals(null, plain.reasoningDefaultEffort)
+
+        // Cached reasoning metadata survives offline lookup with pricing.
+        val cached = client.searchCached("gpt-5.4").single()
+        assertEquals(gpt54.resolvedReasoningEfforts(), cached.resolvedReasoningEfforts())
+        assertEquals("medium", cached.reasoningDefaultEffort)
     }
 
     @Test

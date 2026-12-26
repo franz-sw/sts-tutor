@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.core.pricing
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -18,7 +19,24 @@ data class OpenRouterCatalogEntry(
     val id: String,
     val name: String,
     val pricing: ModelPricing = ModelPricing(),
-)
+    val reasoningSupportedEfforts: List<String> = emptyList(),
+    val reasoningDefaultEffort: String? = null,
+    val reasoningMandatory: Boolean = false,
+) {
+    /**
+     * Reasoning efforts offered for this model: known wire values only
+     * (provider-only levels such as `max` and `auto` are dropped), with
+     * `none` removed when reasoning is mandatory for the model.
+     */
+    fun resolvedReasoningEfforts(): Set<ReasoningEffort> {
+        val efforts = reasoningSupportedEfforts.mapNotNull { wireName ->
+            ReasoningEffort.entries.firstOrNull {
+                it.wireName.equals(wireName.trim(), ignoreCase = true)
+            }?.takeIf { it != ReasoningEffort.AUTO }
+        }.toSet()
+        return if (reasoningMandatory) efforts - ReasoningEffort.NONE else efforts
+    }
+}
 
 interface OpenRouterModelCache {
     fun observeCachedModels(): Flow<List<OpenRouterCatalogEntry>>
@@ -97,6 +115,13 @@ class OpenRouterModelCatalogClient(
                 id = id,
                 name = displayName,
                 pricing = item.pricing?.toModelPricing() ?: ModelPricing(),
+                reasoningSupportedEfforts = item.reasoning
+                    ?.supportedEfforts
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?: emptyList(),
+                reasoningDefaultEffort = item.reasoning?.defaultEffort?.trim()?.takeIf { it.isNotEmpty() },
+                reasoningMandatory = item.reasoning?.mandatory ?: false,
             )
         }
     }
@@ -111,6 +136,16 @@ class OpenRouterModelCatalogClient(
         val id: String = "",
         val name: String? = null,
         val pricing: OpenRouterPricingDto? = null,
+        val reasoning: OpenRouterReasoningDto? = null,
+    )
+
+    @Serializable
+    private data class OpenRouterReasoningDto(
+        @SerialName("supported_efforts")
+        val supportedEfforts: List<String> = emptyList(),
+        @SerialName("default_effort")
+        val defaultEffort: String? = null,
+        val mandatory: Boolean = false,
     )
 
     @Serializable

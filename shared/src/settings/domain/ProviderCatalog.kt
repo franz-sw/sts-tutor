@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.pricing.ModelPricing
 
 data class ProviderOption(
@@ -12,6 +13,10 @@ data class ProviderModelOption(
     val displayName: String,
     val pricing: ModelPricing? = null,
     val isCustom: Boolean = false,
+    /** Reasoning efforts this model accepts for its role; empty means unsupported. */
+    val supportedReasoningEfforts: Set<ReasoningEffort> = emptySet(),
+    /** True when the model requires reasoning (`none` is never offered). */
+    val reasoningMandatory: Boolean = false,
 )
 
 interface ProviderCatalog {
