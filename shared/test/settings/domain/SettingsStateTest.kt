@@ -3,6 +3,7 @@ package de.franzsw.ststutor.settings.domain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsStateTest {
@@ -26,6 +27,7 @@ class SettingsStateTest {
         assertEquals("grok_voice", defaults.chatAgentProviderId)
         assertEquals("grok-4.7", defaults.chatAgentModelName)
         assertTrue(defaults.chatAutoPlayReplies)
+        assertNull(defaults.chatContextMessageLimit)
         assertTrue(defaults.chatIncludeVocabulary)
         assertFalse(defaults.chatSaveSessionPermanently)
         assertEquals("", defaults.chatAdditionalSystemPrompt)

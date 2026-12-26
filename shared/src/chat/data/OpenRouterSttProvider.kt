@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.plugins.timeout
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -54,6 +55,11 @@ class OpenRouterSttProvider(
                 header(HttpHeaders.Authorization, "Bearer ${apiKey.trim()}")
                 contentType(ContentType.Application.Json)
                 setBody(json.encodeToString(SttRequest.serializer(), payload))
+                timeout {
+                    connectTimeoutMillis = 30_000
+                    socketTimeoutMillis = STT_SOCKET_TIMEOUT_MS
+                    requestTimeoutMillis = STT_SOCKET_TIMEOUT_MS
+                }
             }
             val bodyText = response.bodyAsText()
             if (!response.status.isSuccess()) {
@@ -99,5 +105,6 @@ class OpenRouterSttProvider(
 
     companion object {
         const val ENDPOINT = "https://openrouter.ai/api/v1/audio/transcriptions"
+        const val STT_SOCKET_TIMEOUT_MS = 120_000L
     }
 }

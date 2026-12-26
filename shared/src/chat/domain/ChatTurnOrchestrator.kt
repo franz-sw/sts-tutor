@@ -31,7 +31,7 @@ class ChatTurnOrchestrator(
     ): Result<ChatMessage> {
         val sttApiKey = settings.sttApiKey?.trim().orEmpty()
         if (!settings.isReadyForChat || sttApiKey.isEmpty()) {
-            audioStorage.deleteFile(recordedClip.filePath)
+            // Keep the clip: the caller retains it so the turn can be resent after fixing settings.
             return Result.failure(IllegalStateException("Chat settings are incomplete. Please configure OpenRouter and Agent API keys."))
         }
 
@@ -45,7 +45,7 @@ class ChatTurnOrchestrator(
                 apiKey = sttApiKey,
             )
             val transcript = transcriptResult.getOrElse { error ->
-                audioStorage.deleteFile(recordedClip.filePath)
+                // Keep the clip: the caller retains it so the turn can be resent.
                 return Result.failure(error)
             }
 
@@ -154,6 +154,46 @@ class ChatTurnOrchestrator(
         }
     }
 
+    /**
+     * Resends a turn whose user message already exists (created and persisted by the
+     * original [submitTextTurn]/[submitVoiceTurn] call). [history] must exclude that
+     * user message — [userText] is appended by the agent provider, so including it
+     * in both places would send it twice. No user message is created or persisted here.
+     */
+    suspend fun submitAgentTurnForExistingUserMessage(
+        session: ChatSession,
+        isPermanent: Boolean,
+        history: List<ChatHistoryMessage>,
+        userText: String,
+        agentMessageId: String,
+        settings: ChatSettings,
+        sttUsage: UsageMetrics? = null,
+        onStageChanged: (ChatTurnStage) -> Unit,
+    ): Result<ChatMessage> {
+        val trimmed = userText.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Message cannot be blank."))
+        }
+        if (!settings.isReadyForChat) {
+            return Result.failure(IllegalStateException("Chat settings are incomplete. Please configure OpenRouter and Agent API keys."))
+        }
+
+        return try {
+            runAgentAndTts(
+                session = session,
+                isPermanent = isPermanent,
+                history = history,
+                userText = trimmed,
+                agentMessageId = agentMessageId,
+                settings = settings,
+                sttUsage = sttUsage,
+                onStageChanged = onStageChanged,
+            )
+        } finally {
+            onStageChanged(ChatTurnStage.IDLE)
+        }
+    }
+
     private suspend fun persistUserMessageIfNeeded(
         session: ChatSession,
         isPermanent: Boolean,
@@ -206,10 +246,14 @@ class ChatTurnOrchestrator(
             includeVocabulary = session.includeVocabulary,
             vocabulary = vocabulary,
         )
+        val contextHistory = settings.contextMessageLimit
+            ?.takeIf { it > 0 }
+            ?.let { history.takeLast(it) }
+            ?: history
         val agentResponse = agentProvider.generateTurn(
             providerId = settings.agentProviderId,
             systemPrompt = systemPrompt,
-            history = history,
+            history = contextHistory,
             userMessage = userText,
             model = settings.agentModelName,
             apiKey = agentApiKey,

@@ -25,6 +25,7 @@ data class ChatSettings(
     val additionalSystemPrompt: String,
     val isReadyForChat: Boolean,
     val agentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val contextMessageLimit: Int? = null,
 )
 
 interface ChatSettingsPort {

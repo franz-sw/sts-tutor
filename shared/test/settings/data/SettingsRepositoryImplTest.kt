@@ -130,6 +130,10 @@ class SettingsRepositoryImplTest {
             state.update { it.copy(chatAutoPlayReplies = enabled) }
         }
 
+        override suspend fun updateChatContextMessageLimit(limit: Int?) {
+            state.update { it.copy(chatContextMessageLimit = limit) }
+        }
+
         override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
             state.update { it.copy(chatIncludeVocabulary = enabled) }
         }
@@ -440,6 +444,7 @@ class SettingsRepositoryImplTest {
         repository.updateChatAgentProviderId("openai_realtime")
         repository.updateChatAgentModelName("gpt-5.4-mini")
         repository.updateChatAutoPlayReplies(false)
+        repository.updateChatContextMessageLimit(20)
         repository.updateChatIncludeVocabulary(false)
         repository.updateChatSaveSessionPermanently(true)
         repository.updateChatAdditionalSystemPrompt("Be concise.")
@@ -457,6 +462,7 @@ class SettingsRepositoryImplTest {
         assertEquals("openai_realtime", state.settings.chatAgentProviderId)
         assertEquals("gpt-5.4-mini", state.settings.chatAgentModelName)
         assertFalse(state.settings.chatAutoPlayReplies)
+        assertEquals(20, state.settings.chatContextMessageLimit)
         assertFalse(state.settings.chatIncludeVocabulary)
         assertTrue(state.settings.chatSaveSessionPermanently)
         assertEquals("Be concise.", state.settings.chatAdditionalSystemPrompt)

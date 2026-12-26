@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class AppModulePortMappingTest {
 
@@ -39,7 +40,10 @@ class AppModulePortMappingTest {
 
     @Test
     fun chatPortMappingCarriesChatAgentEffort() = runTest {
-        val settings = AppSettings(chatAgentReasoningEffort = ReasoningEffort.HIGH)
+        val settings = AppSettings(
+            chatAgentReasoningEffort = ReasoningEffort.HIGH,
+            chatContextMessageLimit = 50,
+        )
 
         val mapped = buildChatSettings(
             state = SettingsState(settings = settings),
@@ -47,6 +51,7 @@ class AppModulePortMappingTest {
         )
 
         assertEquals(ReasoningEffort.HIGH, mapped.agentReasoningEffort)
+        assertEquals(50, mapped.contextMessageLimit)
     }
 
     @Test
@@ -61,6 +66,9 @@ class AppModulePortMappingTest {
         assertEquals(
             ReasoningEffort.AUTO,
             buildChatSettings(SettingsState(settings = settings), FakeCredentialStore()).agentReasoningEffort,
+        )
+        assertNull(
+            buildChatSettings(SettingsState(settings = settings), FakeCredentialStore()).contextMessageLimit,
         )
     }
 

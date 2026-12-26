@@ -25,6 +25,8 @@ data class ChatUiState(
     val cefrLevelCode: String = "B1",
     val autoPlayReplies: Boolean = true,
     val pendingDeleteSessionId: String? = null,
+    val turnErrorMessage: String? = null,
+    val canResendLastTurn: Boolean = false,
     val sessionUsage: UsageMetrics = UsageMetrics(),
     val dailyUsage: UsageMetrics = UsageMetrics(),
 )

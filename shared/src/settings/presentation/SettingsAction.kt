@@ -77,6 +77,10 @@ sealed interface SettingsAction {
 
     data class ToggleChatAutoPlayReplies(val enabled: Boolean) : SettingsAction
 
+    data object OpenChatContextMessageLimitPicker : SettingsAction
+    data object DismissChatContextMessageLimitPicker : SettingsAction
+    data class SelectChatContextMessageLimit(val limit: Int?) : SettingsAction
+
     data class UpdateOpenRouterApiKeyDraft(val value: String) : SettingsAction
     data object ToggleOpenRouterApiKeyVisibility : SettingsAction
     data object SaveOpenRouterApiKey : SettingsAction

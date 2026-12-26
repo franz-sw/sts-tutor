@@ -21,6 +21,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AndroidSettingsLocalDataSourceTest {
@@ -65,6 +66,32 @@ class AndroidSettingsLocalDataSourceTest {
             }
             withDataStore(file) { source ->
                 assertFalse(source.settings.first().includeVocabularyInSession)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun chatContextMessageLimitDefaultsToUnlimitedAndSurvivesReopen() = runTest {
+        val directory = Files.createTempDirectory("app-settings-context-limit-test").toFile()
+        val file = directory.resolve("context_limit.preferences_pb")
+        val unlimitedFile = directory.resolve("context_limit_unlimited.preferences_pb")
+
+        try {
+            withDataStore(file) { source ->
+                assertNull(source.settings.first().chatContextMessageLimit)
+                source.updateChatContextMessageLimit(20)
+                assertEquals(20, source.settings.first().chatContextMessageLimit)
+            }
+            withDataStore(file) { source ->
+                assertEquals(20, source.settings.first().chatContextMessageLimit)
+            }
+            // FileStorage cannot replace an existing file on the Windows JVM, so only
+            // one write per DataStore instance is exercised here.
+            withDataStore(unlimitedFile) { source ->
+                source.updateChatContextMessageLimit(null)
+                assertNull(source.settings.first().chatContextMessageLimit)
             }
         } finally {
             directory.deleteRecursively()

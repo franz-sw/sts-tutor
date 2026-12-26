@@ -36,6 +36,7 @@ class ChatTurnOrchestratorTest {
     ) : ChatAgentProvider {
         var calls = 0
         var lastReasoningEffort: ReasoningEffort? = null
+        var lastHistory: List<ChatHistoryMessage> = emptyList()
         override suspend fun generateTurn(
             providerId: String,
             systemPrompt: String,
@@ -47,6 +48,7 @@ class ChatTurnOrchestratorTest {
         ): Result<ChatAgentResponse> {
             calls++
             lastReasoningEffort = reasoningEffort
+            lastHistory = history
             return result
         }
     }
@@ -120,7 +122,10 @@ class ChatTurnOrchestratorTest {
         override fun cleanupEphemeralAudio() = Unit
     }
 
-    private fun readySettings(agentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO) = ChatSettings(
+    private fun readySettings(
+        agentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+        contextMessageLimit: Int? = null,
+    ) = ChatSettings(
         targetLanguage = "hu",
         userLanguage = "de",
         cefrLevelCode = "B1",
@@ -140,6 +145,7 @@ class ChatTurnOrchestratorTest {
         additionalSystemPrompt = "",
         isReadyForChat = true,
         agentReasoningEffort = agentReasoningEffort,
+        contextMessageLimit = contextMessageLimit,
     )
 
     @Test
@@ -214,7 +220,53 @@ class ChatTurnOrchestratorTest {
     }
 
     @Test
-    fun sttFailureCleansUpClipAndSkipsAgentAndTts() = runTest {
+    fun contextMessageLimitTruncatesHistorySentToAgent() = runTest {
+        val agent = FakeAgentProvider()
+        val orchestrator = ChatTurnOrchestrator(
+            FakeSttProvider(), agent, FakeTtsProvider(), ChatPromptBuilder(),
+            FakeVocabularyPort(), FakeSessionRepository(), FakeAudioStorage(),
+        )
+        val session = ChatSession("s-context", "New Session", "hu", false, 100L, 100L)
+        val history = listOf(
+            ChatHistoryMessage(ChatMessageRole.USER, "one"),
+            ChatHistoryMessage(ChatMessageRole.AGENT, "two"),
+            ChatHistoryMessage(ChatMessageRole.USER, "three"),
+            ChatHistoryMessage(ChatMessageRole.AGENT, "four"),
+        )
+
+        val limited = orchestrator.submitTextTurn(
+            session = session,
+            isPermanent = false,
+            isFirstUserMessage = false,
+            history = history,
+            userMessageId = "u1",
+            agentMessageId = "a1",
+            userText = "five",
+            settings = readySettings(contextMessageLimit = 2),
+            onStageChanged = {},
+            onUserMessageCreated = {},
+        )
+        assertTrue(limited.isSuccess)
+        assertEquals(listOf("three", "four"), agent.lastHistory.map { it.text })
+
+        val unlimited = orchestrator.submitTextTurn(
+            session = session,
+            isPermanent = false,
+            isFirstUserMessage = false,
+            history = history,
+            userMessageId = "u2",
+            agentMessageId = "a2",
+            userText = "five",
+            settings = readySettings(contextMessageLimit = null),
+            onStageChanged = {},
+            onUserMessageCreated = {},
+        )
+        assertTrue(unlimited.isSuccess)
+        assertEquals(history, agent.lastHistory)
+    }
+
+    @Test
+    fun sttFailureKeepsClipForResendAndSkipsAgentAndTts() = runTest {
         val stt = FakeSttProvider(Result.failure(IllegalStateException("Network error")))
         val agent = FakeAgentProvider()
         val tts = FakeTtsProvider()
@@ -240,7 +292,8 @@ class ChatTurnOrchestratorTest {
         assertTrue(result.isFailure)
         assertEquals(0, agent.calls)
         assertEquals(0, tts.calls)
-        assertEquals(listOf("/tmp/s3/u1.m4a"), storage.deletedFiles)
+        // Clip is retained so the caller can resend the voice turn.
+        assertTrue(storage.deletedFiles.isEmpty())
     }
 
     @Test

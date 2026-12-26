@@ -13,6 +13,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.plugins.timeout
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -89,6 +90,12 @@ class OpenAiCompatibleChatAgentProvider(
                 header(HttpHeaders.Authorization, "Bearer ${apiKey.trim()}")
                 contentType(ContentType.Application.Json)
                 setBody(json.encodeToString(CompletionRequest.serializer(), payload))
+                // Non-streaming reasoning models can stay silent for minutes.
+                timeout {
+                    connectTimeoutMillis = 30_000
+                    socketTimeoutMillis = AGENT_SOCKET_TIMEOUT_MS
+                    requestTimeoutMillis = AGENT_SOCKET_TIMEOUT_MS
+                }
             }
             val bodyText = response.bodyAsText()
             if (!response.status.isSuccess()) {
@@ -271,5 +278,6 @@ class OpenAiCompatibleChatAgentProvider(
     private companion object {
         const val DEFAULT_TEMPERATURE = 0.4
         const val OPENROUTER_PROVIDER_ID = "openrouter"
+        const val AGENT_SOCKET_TIMEOUT_MS = 240_000L
     }
 }

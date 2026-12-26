@@ -93,6 +93,8 @@ data class SettingsUiState(
     val chatAgentProviderId: String = AppSettings.DEFAULT_CHAT_AGENT_PROVIDER_ID,
     val chatAgentModelName: String = AppSettings.DEFAULT_CHAT_AGENT_MODEL_NAME,
     val chatAutoPlayReplies: Boolean = AppSettings.DEFAULT_CHAT_AUTO_PLAY_REPLIES,
+    val chatContextMessageLimit: Int? = AppSettings.DEFAULT_CHAT_CONTEXT_MESSAGE_LIMIT,
+    val showChatContextMessageLimitPicker: Boolean = false,
     val availableChatSttProviders: List<ProviderOption> = emptyList(),
     val availableChatSttModels: List<ProviderModelOption> = emptyList(),
     val availableChatTtsProviders: List<ProviderOption> = emptyList(),

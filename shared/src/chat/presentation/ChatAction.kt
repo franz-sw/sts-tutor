@@ -18,6 +18,7 @@ sealed interface ChatAction {
     data object CloseKeyboardInput : ChatAction
     data class UpdateTextDraft(val value: String) : ChatAction
     data object SendTextMessage : ChatAction
+    data object ResendLastTurn : ChatAction
 
     data class TogglePlayPause(val messageId: String, val audioPath: String) : ChatAction
     data class ToggleTranscriptExpanded(val messageId: String) : ChatAction

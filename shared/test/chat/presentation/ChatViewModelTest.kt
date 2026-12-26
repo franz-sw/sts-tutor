@@ -7,6 +7,7 @@ import de.franzsw.ststutor.chat.domain.ChatAudioRecorder
 import de.franzsw.ststutor.chat.domain.ChatAudioStorage
 import de.franzsw.ststutor.chat.domain.ChatHistoryMessage
 import de.franzsw.ststutor.chat.domain.ChatMessage
+import de.franzsw.ststutor.chat.domain.ChatMessageRole
 import de.franzsw.ststutor.chat.domain.ChatPlaybackState
 import de.franzsw.ststutor.chat.domain.ChatPromptBuilder
 import de.franzsw.ststutor.chat.domain.ChatSession
@@ -15,6 +16,7 @@ import de.franzsw.ststutor.chat.domain.ChatSessionVocabulary
 import de.franzsw.ststutor.chat.domain.ChatSettings
 import de.franzsw.ststutor.chat.domain.ChatSettingsPort
 import de.franzsw.ststutor.chat.domain.ChatTurnOrchestrator
+import de.franzsw.ststutor.chat.domain.ChatTurnStage
 import de.franzsw.ststutor.chat.domain.ChatUsagePort
 import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.chat.domain.RecordedAudioClip
@@ -393,5 +395,230 @@ class ChatViewModelTest {
         assertEquals(ToastDuration.Long, toasts.lastOrNull()?.duration)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun textFailureThenResendSucceedsWithoutDuplicateUserMessage() = runTest {
+        val settingsPort = FakeSettingsPort()
+        val repo = FakeSessionRepository()
+        val storage = FakeAudioStorage()
+        var agentCalls = 0
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = object : SpeechToTextProvider {
+                override suspend fun transcribe(audioBytes: ByteArray, format: String, language: String, model: String, apiKey: String) =
+                    Result.success("Szia!")
+            },
+            agentProvider = object : ChatAgentProvider {
+                override suspend fun generateTurn(
+                    providerId: String,
+                    systemPrompt: String,
+                    history: List<ChatHistoryMessage>,
+                    userMessage: String,
+                    model: String,
+                    apiKey: String,
+                    reasoningEffort: ReasoningEffort,
+                ): Result<ChatAgentResponse> {
+                    agentCalls++
+                    return if (agentCalls == 1) {
+                        Result.failure(IllegalStateException("Agent unreachable"))
+                    } else {
+                        Result.success(ChatAgentResponse(reply = "Szia! Hogy vagy?", corrections = emptyList()))
+                    }
+                }
+            },
+            ttsProvider = object : TextToSpeechProvider {
+                override suspend fun synthesize(text: String, voiceId: String, language: String, model: String, apiKey: String) =
+                    Result.success(byteArrayOf(9, 8, 7))
+            },
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = object : ChatVocabularyPort {
+                override suspend fun getSessionVocabulary(targetLanguage: String) = ChatSessionVocabulary()
+                override suspend fun addUnknownWord(term: String, targetLanguage: String, userLanguage: String, explanation: String) = Unit
+                override suspend fun recordPracticeByTerm(term: String, targetLanguage: String, contextNote: String?) = Unit
+            },
+            sessionRepository = repo,
+            audioStorage = storage,
+        )
+        val viewModel = ChatViewModel(
+            settingsPort = settingsPort,
+            sessionRepository = repo,
+            turnOrchestrator = orchestrator,
+            audioRecorder = FakeAudioRecorder(),
+            audioPlayer = FakeAudioPlayer(),
+            audioStorage = storage,
+        ) { 1000L }
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        viewModel.onAction(ChatAction.UpdateTextDraft("Szia"))
+        viewModel.onAction(ChatAction.SendTextMessage)
+
+        assertEquals(1, viewModel.uiState.value.messages.size)
+        assertEquals(ChatMessageRole.USER, viewModel.uiState.value.messages.single().role)
+        assertEquals(ChatTurnStage.IDLE, viewModel.uiState.value.turnStage)
+        assertEquals("Agent unreachable", viewModel.uiState.value.turnErrorMessage)
+        assertTrue(viewModel.uiState.value.canResendLastTurn)
+
+        viewModel.onAction(ChatAction.ResendLastTurn)
+
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertEquals(1, viewModel.uiState.value.messages.count { it.role == ChatMessageRole.USER })
+        assertEquals(2, agentCalls)
+        assertNull(viewModel.uiState.value.turnErrorMessage)
+        assertFalse(viewModel.uiState.value.canResendLastTurn)
+    }
+
+    @Test
+    fun voiceSttFailureThenResendReusesClip() = runTest {
+        val settingsPort = FakeSettingsPort()
+        val repo = FakeSessionRepository()
+        val storage = FakeAudioStorage()
+        var sttCalls = 0
+        var agentCalls = 0
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = object : SpeechToTextProvider {
+                override suspend fun transcribe(
+                    audioBytes: ByteArray,
+                    format: String,
+                    language: String,
+                    model: String,
+                    apiKey: String,
+                ): Result<String> {
+                    sttCalls++
+                    return if (sttCalls == 1) {
+                        Result.failure(IllegalStateException("STT unreachable"))
+                    } else {
+                        Result.success("Szia!")
+                    }
+                }
+            },
+            agentProvider = object : ChatAgentProvider {
+                override suspend fun generateTurn(
+                    providerId: String,
+                    systemPrompt: String,
+                    history: List<ChatHistoryMessage>,
+                    userMessage: String,
+                    model: String,
+                    apiKey: String,
+                    reasoningEffort: ReasoningEffort,
+                ): Result<ChatAgentResponse> {
+                    agentCalls++
+                    return Result.success(ChatAgentResponse(reply = "Szia! Hogy vagy?", corrections = emptyList()))
+                }
+            },
+            ttsProvider = object : TextToSpeechProvider {
+                override suspend fun synthesize(text: String, voiceId: String, language: String, model: String, apiKey: String) =
+                    Result.success(byteArrayOf(9, 8, 7))
+            },
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = object : ChatVocabularyPort {
+                override suspend fun getSessionVocabulary(targetLanguage: String) = ChatSessionVocabulary()
+                override suspend fun addUnknownWord(term: String, targetLanguage: String, userLanguage: String, explanation: String) = Unit
+                override suspend fun recordPracticeByTerm(term: String, targetLanguage: String, contextNote: String?) = Unit
+            },
+            sessionRepository = repo,
+            audioStorage = storage,
+        )
+        val viewModel = ChatViewModel(
+            settingsPort = settingsPort,
+            sessionRepository = repo,
+            turnOrchestrator = orchestrator,
+            audioRecorder = FakeAudioRecorder(),
+            audioPlayer = FakeAudioPlayer(),
+            audioStorage = storage,
+        ) { 1000L }
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        viewModel.onAction(ChatAction.StartRecording)
+        viewModel.onAction(ChatAction.StopAndSendRecording)
+
+        assertTrue(viewModel.uiState.value.messages.isEmpty())
+        assertEquals(1, sttCalls)
+        assertEquals(0, agentCalls)
+        assertTrue(viewModel.uiState.value.canResendLastTurn)
+        assertNotNull(viewModel.uiState.value.turnErrorMessage)
+
+        viewModel.onAction(ChatAction.ResendLastTurn)
+
+        assertEquals(2, sttCalls)
+        assertEquals(1, agentCalls)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertNull(viewModel.uiState.value.turnErrorMessage)
+        assertFalse(viewModel.uiState.value.canResendLastTurn)
+    }
+
+    @Test
+    fun voiceAgentFailureResendDoesNotRecallStt() = runTest {
+        val settingsPort = FakeSettingsPort()
+        val repo = FakeSessionRepository()
+        val storage = FakeAudioStorage()
+        var sttCalls = 0
+        var agentCalls = 0
+        val orchestrator = ChatTurnOrchestrator(
+            sttProvider = object : SpeechToTextProvider {
+                override suspend fun transcribe(
+                    audioBytes: ByteArray,
+                    format: String,
+                    language: String,
+                    model: String,
+                    apiKey: String,
+                ): Result<String> {
+                    sttCalls++
+                    return Result.success("Szia!")
+                }
+            },
+            agentProvider = object : ChatAgentProvider {
+                override suspend fun generateTurn(
+                    providerId: String,
+                    systemPrompt: String,
+                    history: List<ChatHistoryMessage>,
+                    userMessage: String,
+                    model: String,
+                    apiKey: String,
+                    reasoningEffort: ReasoningEffort,
+                ): Result<ChatAgentResponse> {
+                    agentCalls++
+                    return if (agentCalls == 1) {
+                        Result.failure(IllegalStateException("Agent unreachable"))
+                    } else {
+                        Result.success(ChatAgentResponse(reply = "Szia! Hogy vagy?", corrections = emptyList()))
+                    }
+                }
+            },
+            ttsProvider = object : TextToSpeechProvider {
+                override suspend fun synthesize(text: String, voiceId: String, language: String, model: String, apiKey: String) =
+                    Result.success(byteArrayOf(9, 8, 7))
+            },
+            promptBuilder = ChatPromptBuilder(),
+            vocabularyPort = object : ChatVocabularyPort {
+                override suspend fun getSessionVocabulary(targetLanguage: String) = ChatSessionVocabulary()
+                override suspend fun addUnknownWord(term: String, targetLanguage: String, userLanguage: String, explanation: String) = Unit
+                override suspend fun recordPracticeByTerm(term: String, targetLanguage: String, contextNote: String?) = Unit
+            },
+            sessionRepository = repo,
+            audioStorage = storage,
+        )
+        val viewModel = ChatViewModel(
+            settingsPort = settingsPort,
+            sessionRepository = repo,
+            turnOrchestrator = orchestrator,
+            audioRecorder = FakeAudioRecorder(),
+            audioPlayer = FakeAudioPlayer(),
+            audioStorage = storage,
+        ) { 1000L }
+
+        viewModel.onAction(ChatAction.StartNewSession)
+        viewModel.onAction(ChatAction.StartRecording)
+        viewModel.onAction(ChatAction.StopAndSendRecording)
+
+        assertEquals(1, viewModel.uiState.value.messages.size)
+        assertEquals(1, sttCalls)
+        assertTrue(viewModel.uiState.value.canResendLastTurn)
+
+        viewModel.onAction(ChatAction.ResendLastTurn)
+
+        assertEquals(1, sttCalls)
+        assertEquals(2, agentCalls)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertEquals(1, viewModel.uiState.value.messages.count { it.role == ChatMessageRole.USER })
     }
 }

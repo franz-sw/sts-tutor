@@ -490,6 +490,28 @@ private fun ChatConversationContent(
                 }
             }
 
+            if (state.turnStage == ChatTurnStage.IDLE && state.canResendLastTurn && !state.turnErrorMessage.isNullOrBlank()) {
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    ErrorCard(
+                        title = "Something went wrong",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = state.turnErrorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            OutlinedButton(
+                                onClick = { onAction(ChatAction.ResendLastTurn) },
+                                enabled = state.isReadyForChat,
+                            ) {
+                                Text("Resend")
+                            }
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier

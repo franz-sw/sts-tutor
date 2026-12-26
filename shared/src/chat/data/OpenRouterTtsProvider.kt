@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.plugins.timeout
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -60,6 +61,11 @@ class OpenRouterTtsProvider(
                 header(HttpHeaders.Authorization, "Bearer ${apiKey.trim()}")
                 contentType(ContentType.Application.Json)
                 setBody(json.encodeToString(TtsRequest.serializer(), payload))
+                timeout {
+                    connectTimeoutMillis = 30_000
+                    socketTimeoutMillis = TTS_SOCKET_TIMEOUT_MS
+                    requestTimeoutMillis = TTS_SOCKET_TIMEOUT_MS
+                }
             }
             if (!response.status.isSuccess()) {
                 val statusCode = response.status.value
@@ -109,5 +115,6 @@ class OpenRouterTtsProvider(
 
     companion object {
         const val ENDPOINT = "https://openrouter.ai/api/v1/audio/speech"
+        const val TTS_SOCKET_TIMEOUT_MS = 120_000L
     }
 }

@@ -37,6 +37,22 @@ class ChatPromptBuilderTest {
     }
 
     @Test
+    fun promptInstructsToIgnoreSpeechToTextTranscriptionErrors() {
+        val prompt = builder.build(
+            targetLanguage = "hu",
+            userLanguage = "de",
+            cefrLevelCode = "B1",
+        )
+        assertTrue(prompt.contains("Infer the user's intended meaning from context"))
+        assertTrue(
+            prompt.contains(
+                "Ignore any apparent mistake that could plausibly have been caused by a speech-to-text transcription error"
+            )
+        )
+        assertTrue(prompt.contains("treat it as a transcription error and leave it uncorrected"))
+    }
+
+    @Test
     fun additionalPromptIsAppendedWhenNonBlankAndOmittedWhenBlank() {
         val withAdditional = builder.build(
             targetLanguage = "es",

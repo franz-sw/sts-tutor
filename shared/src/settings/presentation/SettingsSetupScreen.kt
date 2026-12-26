@@ -49,6 +49,7 @@ import de.franzsw.ststutor.core.presentation.design_system.components.DefaultLoa
 import de.franzsw.ststutor.core.presentation.design_system.components.ErrorCard
 import de.franzsw.ststutor.core.presentation.design_system.components.HintCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
+import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguageOption
 import de.franzsw.ststutor.settings.domain.LanguagePresets
@@ -94,6 +95,7 @@ fun SettingsSetupScreen(
     StsReasoningEffortPickerDialog(state = state, onAction = onAction)
     SummarizationReasoningEffortPickerDialog(state = state, onAction = onAction)
     ChatAgentReasoningEffortPickerDialog(state = state, onAction = onAction)
+    ChatContextMessageLimitPickerDialog(state = state, onAction = onAction)
     AddCustomModelDialog(state = state, onAction = onAction)
 }
 
@@ -409,6 +411,12 @@ private fun ChatSetupSection(
                     onCheckedChange = { onAction(SettingsAction.ToggleChatAutoPlayReplies(it)) },
                 )
             }
+
+            PickerSelectorRow(
+                label = "Previous messages sent as context",
+                selectedValue = state.chatContextMessageLimit?.toString() ?: "Unlimited",
+                onClick = { onAction(SettingsAction.OpenChatContextMessageLimitPicker) },
+            )
         }
     }
 
@@ -735,6 +743,52 @@ internal fun ChatAgentReasoningEffortPickerDialog(
         selectedEffort = state.chatAgentReasoningEffort,
         onSelect = { onAction(SettingsAction.SelectChatAgentReasoningEffort(it)) },
         onDismiss = { onAction(SettingsAction.DismissChatAgentReasoningEffortPicker) },
+    )
+}
+
+@Composable
+internal fun ChatContextMessageLimitPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showChatContextMessageLimitPicker) return
+    AlertDialog(
+        onDismissRequest = { onAction(SettingsAction.DismissChatContextMessageLimitPicker) },
+        title = { Text("Previous messages sent as context") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppSettings.CHAT_CONTEXT_MESSAGE_LIMIT_OPTIONS.forEach { option ->
+                    val selected = state.chatContextMessageLimit == option
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onAction(SettingsAction.SelectChatContextMessageLimit(option))
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = {
+                                onAction(SettingsAction.SelectChatContextMessageLimit(option))
+                            },
+                        )
+                        Text(
+                            text = option?.toString() ?: "Unlimited",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(SettingsAction.DismissChatContextMessageLimitPicker) }) {
+                Text("Close")
+            }
+        },
     )
 }
 

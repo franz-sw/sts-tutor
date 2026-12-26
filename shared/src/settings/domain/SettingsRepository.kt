@@ -37,6 +37,7 @@ interface SettingsRepository {
     suspend fun updateChatAgentModelName(modelName: String)
     suspend fun updateChatAgentReasoningEffort(effort: ReasoningEffort)
     suspend fun updateChatAutoPlayReplies(enabled: Boolean)
+    suspend fun updateChatContextMessageLimit(limit: Int?)
     suspend fun updateChatIncludeVocabulary(enabled: Boolean)
     suspend fun updateChatSaveSessionPermanently(enabled: Boolean)
     suspend fun updateChatAdditionalSystemPrompt(prompt: String)

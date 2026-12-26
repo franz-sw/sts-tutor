@@ -192,6 +192,10 @@ class SettingsViewModelTest {
             appSettings.update { it.copy(chatAutoPlayReplies = enabled) }
         }
 
+        override suspend fun updateChatContextMessageLimit(limit: Int?) {
+            appSettings.update { it.copy(chatContextMessageLimit = limit?.takeIf { n -> n > 0 }) }
+        }
+
         override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
             appSettings.update { it.copy(chatIncludeVocabulary = enabled) }
         }
@@ -1059,6 +1063,15 @@ class SettingsViewModelTest {
 
         viewModel.onAction(SettingsAction.ToggleChatAutoPlayReplies(false))
         assertFalse(viewModel.uiState.value.chatAutoPlayReplies)
+
+        assertEquals(null, viewModel.uiState.value.chatContextMessageLimit)
+        viewModel.onAction(SettingsAction.OpenChatContextMessageLimitPicker)
+        assertTrue(viewModel.uiState.value.showChatContextMessageLimitPicker)
+        viewModel.onAction(SettingsAction.SelectChatContextMessageLimit(10))
+        assertFalse(viewModel.uiState.value.showChatContextMessageLimitPicker)
+        assertEquals(10, viewModel.uiState.value.chatContextMessageLimit)
+        viewModel.onAction(SettingsAction.SelectChatContextMessageLimit(null))
+        assertEquals(null, viewModel.uiState.value.chatContextMessageLimit)
 
         // Switch Chat Agent provider -> resets agent model to new provider's default
         viewModel.onAction(SettingsAction.SelectChatAgentProvider("other_voice"))

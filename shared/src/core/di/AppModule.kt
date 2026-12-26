@@ -445,6 +445,7 @@ internal suspend fun buildChatSettings(
         additionalSystemPrompt = settings.chatAdditionalSystemPrompt,
         isReadyForChat = state.isReadyForChat,
         agentReasoningEffort = settings.chatAgentReasoningEffort,
+        contextMessageLimit = settings.chatContextMessageLimit?.takeIf { it > 0 },
     )
 }
 

@@ -16,6 +16,7 @@ import de.franzsw.ststutor.livetutor.domain.TutorToolExecutor
 import de.franzsw.ststutor.livetutor.presentation.LiveTutorViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.bind
@@ -25,6 +26,9 @@ val livetutorModule = module {
     single<HttpClient> {
         HttpClient(get<HttpClientEngine>()) {
             install(WebSockets)
+            // No global timeouts (long-lived livetutor WebSockets must not be cut);
+            // chat providers set per-request connect/socket/request timeouts.
+            install(HttpTimeout)
         }
     }
     single { GrokVoiceProvider(httpClient = get()) } bind SpeechToSpeechProvider::class

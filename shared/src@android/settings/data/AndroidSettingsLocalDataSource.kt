@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import de.franzsw.ststutor.core.domain.ReasoningEffort
@@ -71,6 +72,8 @@ class AndroidSettingsLocalDataSource internal constructor(
                     ?: AppSettings.DEFAULT_CHAT_AGENT_MODEL_NAME,
                 chatAutoPlayReplies = prefs[KEY_CHAT_AUTO_PLAY_REPLIES]
                     ?: AppSettings.DEFAULT_CHAT_AUTO_PLAY_REPLIES,
+                chatContextMessageLimit = prefs[KEY_CHAT_CONTEXT_MESSAGE_LIMIT]
+                    ?.takeIf { it > 0 } ?: AppSettings.DEFAULT_CHAT_CONTEXT_MESSAGE_LIMIT,
                 chatIncludeVocabulary = prefs[KEY_CHAT_INCLUDE_VOCABULARY]
                     ?: AppSettings.DEFAULT_CHAT_INCLUDE_VOCABULARY,
                 chatSaveSessionPermanently = prefs[KEY_CHAT_SAVE_SESSION_PERMANENTLY]
@@ -267,6 +270,17 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun updateChatContextMessageLimit(limit: Int?) {
+        dataStore.edit { prefs ->
+            val sanitized = limit?.takeIf { it > 0 }
+            if (sanitized == null) {
+                prefs.remove(KEY_CHAT_CONTEXT_MESSAGE_LIMIT)
+            } else {
+                prefs[KEY_CHAT_CONTEXT_MESSAGE_LIMIT] = sanitized
+            }
+        }
+    }
+
     override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_CHAT_INCLUDE_VOCABULARY] = enabled
@@ -347,6 +361,7 @@ class AndroidSettingsLocalDataSource internal constructor(
         val KEY_CHAT_AGENT_PROVIDER_ID = stringPreferencesKey("chat_agent_provider_id")
         val KEY_CHAT_AGENT_MODEL_NAME = stringPreferencesKey("chat_agent_model_name")
         val KEY_CHAT_AUTO_PLAY_REPLIES = booleanPreferencesKey("chat_auto_play_replies")
+        val KEY_CHAT_CONTEXT_MESSAGE_LIMIT = intPreferencesKey("chat_context_message_limit")
         val KEY_CHAT_INCLUDE_VOCABULARY = booleanPreferencesKey("chat_include_vocabulary")
         val KEY_CHAT_SAVE_SESSION_PERMANENTLY = booleanPreferencesKey("chat_save_session_permanently")
         val KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("chat_additional_system_prompt")

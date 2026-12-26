@@ -242,6 +242,10 @@ class SettingsRepositoryImpl(
         localDataSource.updateChatAutoPlayReplies(enabled)
     }
 
+    override suspend fun updateChatContextMessageLimit(limit: Int?) {
+        localDataSource.updateChatContextMessageLimit(limit?.takeIf { it > 0 })
+    }
+
     override suspend fun updateChatIncludeVocabulary(enabled: Boolean) {
         localDataSource.updateChatIncludeVocabulary(enabled)
     }

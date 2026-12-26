@@ -259,6 +259,7 @@ class SettingsViewModel(
                         chatAgentProviderId = effectiveChatAgentProviderId,
                         chatAgentModelName = effectiveChatAgentModelName,
                         chatAutoPlayReplies = settings.chatAutoPlayReplies,
+                        chatContextMessageLimit = settings.chatContextMessageLimit?.takeIf { it > 0 },
                         availableChatSttProviders = chatSttProviders,
                         availableChatSttModels = chatSttModels,
                         availableChatTtsProviders = chatTtsProviders,
@@ -1130,6 +1131,28 @@ class SettingsViewModel(
             is SettingsAction.ToggleChatAutoPlayReplies -> {
                 viewModelScope.launch {
                     settingsRepository.updateChatAutoPlayReplies(action.enabled)
+                }
+            }
+
+            SettingsAction.OpenChatContextMessageLimitPicker -> {
+                _uiState.update { it.copy(showChatContextMessageLimitPicker = true) }
+            }
+
+            SettingsAction.DismissChatContextMessageLimitPicker -> {
+                _uiState.update { it.copy(showChatContextMessageLimitPicker = false) }
+            }
+
+            is SettingsAction.SelectChatContextMessageLimit -> {
+                val limit = action.limit?.takeIf { it > 0 }
+                viewModelScope.launch {
+                    settingsRepository.updateChatContextMessageLimit(limit)
+                    _uiState.update {
+                        it.copy(
+                            chatContextMessageLimit = limit,
+                            showChatContextMessageLimitPicker = false,
+                            validationError = null,
+                        )
+                    }
                 }
             }
 

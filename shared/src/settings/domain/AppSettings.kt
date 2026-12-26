@@ -21,6 +21,7 @@ data class AppSettings(
     val chatAgentProviderId: String = DEFAULT_CHAT_AGENT_PROVIDER_ID,
     val chatAgentModelName: String = DEFAULT_CHAT_AGENT_MODEL_NAME,
     val chatAutoPlayReplies: Boolean = DEFAULT_CHAT_AUTO_PLAY_REPLIES,
+    val chatContextMessageLimit: Int? = DEFAULT_CHAT_CONTEXT_MESSAGE_LIMIT,
     val chatIncludeVocabulary: Boolean = DEFAULT_CHAT_INCLUDE_VOCABULARY,
     val chatSaveSessionPermanently: Boolean = DEFAULT_CHAT_SAVE_SESSION_PERMANENTLY,
     val chatAdditionalSystemPrompt: String = DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
@@ -53,6 +54,8 @@ data class AppSettings(
         const val DEFAULT_CHAT_AGENT_PROVIDER_ID = DEFAULT_PROVIDER_ID
         const val DEFAULT_CHAT_AGENT_MODEL_NAME = DEFAULT_SUMMARIZATION_MODEL_NAME
         const val DEFAULT_CHAT_AUTO_PLAY_REPLIES = true
+        val DEFAULT_CHAT_CONTEXT_MESSAGE_LIMIT: Int? = null
+        val CHAT_CONTEXT_MESSAGE_LIMIT_OPTIONS: List<Int?> = listOf(null, 10, 20, 50, 100)
         const val DEFAULT_CHAT_INCLUDE_VOCABULARY = true
         const val DEFAULT_CHAT_SAVE_SESSION_PERMANENTLY = false
         const val DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT = ""
