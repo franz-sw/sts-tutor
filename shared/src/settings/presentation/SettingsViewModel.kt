@@ -1270,15 +1270,19 @@ class SettingsViewModel(
             totalTtsRow = aggregateRow("TTS", UsageCategory.TTS, ttsEntries),
             totalSttRow = aggregateRow("STT", UsageCategory.STT, sttEntries),
             totalLlmRow = aggregateRow("LLM", UsageCategory.CHAT_AGENT, llmEntries),
-            liveAccumulatedCostUsd = formatAccumulatedCost(liveEntries),
-            chatAccumulatedCostUsd = formatAccumulatedCost(chatEntries),
-            totalAccumulatedCostUsd = formatAccumulatedCost(liveEntries + chatEntries),
+            liveAccumulatedCosts = formatAccumulatedCosts(liveEntries),
+            chatAccumulatedCosts = formatAccumulatedCosts(chatEntries),
+            totalAccumulatedCosts = formatAccumulatedCosts(liveEntries + chatEntries),
         )
     }
 
-    private fun formatAccumulatedCost(entries: List<CategoryModelUsage>): String? {
+    private fun formatAccumulatedCosts(entries: List<CategoryModelUsage>): AccumulatedCosts? {
         if (entries.isEmpty()) return null
-        return formatUsdCost(entries.sumOf { it.total.costUsd })
+        return AccumulatedCosts(
+            today = formatUsdCost(entries.sumOf { it.daily.costUsd }),
+            month = formatUsdCost(entries.sumOf { it.monthly.costUsd }),
+            total = formatUsdCost(entries.sumOf { it.total.costUsd }),
+        )
     }
 
     private fun aggregateRow(

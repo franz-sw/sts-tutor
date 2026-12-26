@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.settings.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,8 +91,8 @@ private fun LiveStatsCard(
                     }
                 }
             }
-            projection.liveAccumulatedCostUsd?.let { accumulatedCost ->
-                AccumulatedCostRow(costUsd = accumulatedCost)
+            projection.liveAccumulatedCosts?.let { accumulatedCosts ->
+                AccumulatedCostRow(costs = accumulatedCosts)
             }
         }
     }
@@ -133,8 +134,8 @@ private fun ChatStatsCard(
                     }
                 }
             }
-            projection.chatAccumulatedCostUsd?.let { accumulatedCost ->
-                AccumulatedCostRow(costUsd = accumulatedCost)
+            projection.chatAccumulatedCosts?.let { accumulatedCosts ->
+                AccumulatedCostRow(costs = accumulatedCosts)
             }
         }
     }
@@ -173,15 +174,15 @@ private fun TotalStatsCard(
                     }
                 }
             }
-            projection.totalAccumulatedCostUsd?.let { accumulatedCost ->
-                AccumulatedCostRow(costUsd = accumulatedCost)
+            projection.totalAccumulatedCosts?.let { accumulatedCosts ->
+                AccumulatedCostRow(costs = accumulatedCosts)
             }
         }
     }
 }
 
 @Composable
-private fun AccumulatedCostRow(costUsd: String) {
+private fun AccumulatedCostRow(costs: AccumulatedCosts) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -190,21 +191,32 @@ private fun AccumulatedCostRow(costUsd: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Accumulated cost",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = costUsd,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = costs.today,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = costs.month,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = costs.total,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
@@ -236,13 +248,22 @@ private fun StatsModelRowView(row: StatsModelRow) {
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            UsageMetricColumn(label = "Today", cell = row.today)
-            UsageMetricColumn(label = "This month", cell = row.month)
-            UsageMetricColumn(label = "Total", cell = row.total)
+        Row(modifier = Modifier.fillMaxWidth()) {
+            UsageMetricColumn(
+                label = "Today",
+                cell = row.today,
+                modifier = Modifier.weight(1f),
+            )
+            UsageMetricColumn(
+                label = "This month",
+                cell = row.month,
+                modifier = Modifier.weight(1f),
+            )
+            UsageMetricColumn(
+                label = "Total",
+                cell = row.total,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -251,8 +272,12 @@ private fun StatsModelRowView(row: StatsModelRow) {
 private fun UsageMetricColumn(
     label: String,
     cell: UsageCellProjection,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

@@ -21,6 +21,12 @@ data class StatsModelRow(
     val total: UsageCellProjection,
 )
 
+data class AccumulatedCosts(
+    val today: String,
+    val month: String,
+    val total: String,
+)
+
 data class SettingsStatsProjection(
     val liveStsRows: List<StatsModelRow> = emptyList(),
     val liveSummarizationRows: List<StatsModelRow> = emptyList(),
@@ -31,9 +37,9 @@ data class SettingsStatsProjection(
     val totalTtsRow: StatsModelRow? = null,
     val totalSttRow: StatsModelRow? = null,
     val totalLlmRow: StatsModelRow? = null,
-    val liveAccumulatedCostUsd: String? = null,
-    val chatAccumulatedCostUsd: String? = null,
-    val totalAccumulatedCostUsd: String? = null,
+    val liveAccumulatedCosts: AccumulatedCosts? = null,
+    val chatAccumulatedCosts: AccumulatedCosts? = null,
+    val totalAccumulatedCosts: AccumulatedCosts? = null,
 ) {
     val hasLiveUsage: Boolean get() = liveStsRows.isNotEmpty() || liveSummarizationRows.isNotEmpty()
     val hasChatUsage: Boolean get() = chatSttRows.isNotEmpty() || chatTtsRows.isNotEmpty() || chatAgentRows.isNotEmpty()
