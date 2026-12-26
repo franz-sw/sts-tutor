@@ -2,8 +2,8 @@
 
 ## 1. Core enum and reasoning-support catalog metadata
 
-- [ ] 1.1 Add vendor-agnostic `ReasoningEffort` enum (`AUTO`, `NONE`, `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH`) in `core` with lowercase wire names and unknown-value fallback to `AUTO`; verify with unit tests covering wire mapping and fallback decoding.
-- [ ] 1.2 Add built-in reasoning-support table (next to `BuiltInModelRates`) covering all bundled voice/summarization/Chat agent models per the vendor matrix in `design.md` (including empty support for `grok-4.20-non-reasoning`/`grok-4.20-reasoning`); verify with unit tests asserting each bundled model's supported set (e.g. `gpt-5.4` excludes `minimal`, `grok-4.3` is `none`/`low`/`medium` only).
+- [x] 1.1 Add vendor-agnostic `ReasoningEffort` enum (`AUTO`, `NONE`, `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH`) in `core` with lowercase wire names and unknown-value fallback to `AUTO`; verify with unit tests covering wire mapping and fallback decoding.
+- [x] 1.2 Add built-in reasoning-support table (next to `BuiltInModelRates`) covering all bundled voice/summarization/Chat agent models per the vendor matrix in `design.md` (including empty support for `grok-4.20-non-reasoning`/`grok-4.20-reasoning`); verify with unit tests asserting each bundled model's supported set (e.g. `gpt-5.4` excludes `minimal`, `grok-4.3` is `none`/`low`/`medium` only).
 - [ ] 1.3 Extend `ProviderModelOption` with optional reasoning-support metadata and resolve it in `RegistryProviderCatalog` (built-in table for bundled models, empty for custom/unknown); verify with unit tests including the unsupported and custom-model cases.
 - [ ] 1.4 Extend `OpenRouterModelCatalogClient`/`OpenRouterCatalogEntry` to parse per-model `reasoning.supported_efforts`, `default_effort`, and `mandatory` from `/api/v1/models` and cache them with pricing; verify with unit tests for parsing (including `mandatory` excluding `none`) and cached round-trip.
 
