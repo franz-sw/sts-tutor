@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.CustomModel
@@ -76,6 +77,13 @@ class AndroidSettingsLocalDataSource internal constructor(
                     ?: AppSettings.DEFAULT_CHAT_SAVE_SESSION_PERMANENTLY,
                 chatAdditionalSystemPrompt = prefs[KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT]
                     ?: AppSettings.DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
+                stsReasoningEffort = ReasoningEffort.fromWireName(prefs[KEY_STS_REASONING_EFFORT]),
+                summarizationReasoningEffort = ReasoningEffort.fromWireName(
+                    prefs[KEY_SUMMARIZATION_REASONING_EFFORT],
+                ),
+                chatAgentReasoningEffort = ReasoningEffort.fromWireName(
+                    prefs[KEY_CHAT_AGENT_REASONING_EFFORT],
+                ),
             )
         }
 
@@ -145,6 +153,12 @@ class AndroidSettingsLocalDataSource internal constructor(
         }
     }
 
+    override suspend fun updateStsReasoningEffort(effort: ReasoningEffort) {
+        dataStore.edit { prefs ->
+            prefs[KEY_STS_REASONING_EFFORT] = effort.wireName
+        }
+    }
+
     override suspend fun updateAdditionalSystemPrompt(prompt: String) {
         dataStore.edit { prefs ->
             prefs[KEY_ADDITIONAL_SYSTEM_PROMPT] = prompt
@@ -178,6 +192,12 @@ class AndroidSettingsLocalDataSource internal constructor(
     override suspend fun updateSummarizationModelName(modelName: String) {
         dataStore.edit { prefs ->
             prefs[KEY_SUMMARIZATION_MODEL_NAME] = modelName
+        }
+    }
+
+    override suspend fun updateSummarizationReasoningEffort(effort: ReasoningEffort) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SUMMARIZATION_REASONING_EFFORT] = effort.wireName
         }
     }
 
@@ -232,6 +252,12 @@ class AndroidSettingsLocalDataSource internal constructor(
     override suspend fun updateChatAgentModelName(modelName: String) {
         dataStore.edit { prefs ->
             prefs[KEY_CHAT_AGENT_MODEL_NAME] = modelName
+        }
+    }
+
+    override suspend fun updateChatAgentReasoningEffort(effort: ReasoningEffort) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CHAT_AGENT_REASONING_EFFORT] = effort.wireName
         }
     }
 
@@ -326,5 +352,8 @@ class AndroidSettingsLocalDataSource internal constructor(
         val KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT = stringPreferencesKey("chat_additional_system_prompt")
         val KEY_CHAT_ADDITIONAL_SYSTEM_PROMPT_HISTORY = stringPreferencesKey("chat_additional_system_prompt_history")
         val KEY_CUSTOM_MODELS = stringPreferencesKey("custom_models")
+        val KEY_STS_REASONING_EFFORT = stringPreferencesKey("sts_reasoning_effort")
+        val KEY_SUMMARIZATION_REASONING_EFFORT = stringPreferencesKey("summarization_reasoning_effort")
+        val KEY_CHAT_AGENT_REASONING_EFFORT = stringPreferencesKey("chat_agent_reasoning_effort")
     }
 }

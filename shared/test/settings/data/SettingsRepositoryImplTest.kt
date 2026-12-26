@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.pricing.ModelPricing
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
@@ -53,6 +54,10 @@ class SettingsRepositoryImplTest {
             state.update { it.copy(modelName = modelName) }
         }
 
+        override suspend fun updateStsReasoningEffort(effort: ReasoningEffort) {
+            state.update { it.copy(stsReasoningEffort = effort) }
+        }
+
         override suspend fun updateAdditionalSystemPrompt(prompt: String) {
             state.update { it.copy(additionalSystemPrompt = prompt) }
         }
@@ -75,6 +80,10 @@ class SettingsRepositoryImplTest {
 
         override suspend fun updateSummarizationModelName(modelName: String) {
             state.update { it.copy(summarizationModelName = modelName) }
+        }
+
+        override suspend fun updateSummarizationReasoningEffort(effort: ReasoningEffort) {
+            state.update { it.copy(summarizationReasoningEffort = effort) }
         }
 
         override suspend fun updateSummarizationSystemPrompt(prompt: String) {
@@ -111,6 +120,10 @@ class SettingsRepositoryImplTest {
 
         override suspend fun updateChatAgentModelName(modelName: String) {
             state.update { it.copy(chatAgentModelName = modelName) }
+        }
+
+        override suspend fun updateChatAgentReasoningEffort(effort: ReasoningEffort) {
+            state.update { it.copy(chatAgentReasoningEffort = effort) }
         }
 
         override suspend fun updateChatAutoPlayReplies(enabled: Boolean) {
@@ -230,6 +243,34 @@ class SettingsRepositoryImplTest {
 
         repository.updateIncludeVocabularyInSession(true)
         assertTrue(repository.settingsState.first().settings.includeVocabularyInSession)
+    }
+
+    @Test
+    fun reasoningEffortsDefaultToAutoAndUpdatesRoundTripIndependently() = runTest {
+        val repository = SettingsRepositoryImpl(FakeSettingsLocalDataSource(), FakeSecureCredentialStore())
+
+        val initial = repository.settingsState.first().settings
+        assertEquals(ReasoningEffort.AUTO, initial.stsReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, initial.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, initial.chatAgentReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, AppSettings().stsReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, AppSettings().summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, AppSettings().chatAgentReasoningEffort)
+
+        repository.updateStsReasoningEffort(ReasoningEffort.LOW)
+        repository.updateSummarizationReasoningEffort(ReasoningEffort.MINIMAL)
+        repository.updateChatAgentReasoningEffort(ReasoningEffort.MEDIUM)
+
+        val updated = repository.settingsState.first().settings
+        assertEquals(ReasoningEffort.LOW, updated.stsReasoningEffort)
+        assertEquals(ReasoningEffort.MINIMAL, updated.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.MEDIUM, updated.chatAgentReasoningEffort)
+
+        repository.updateStsReasoningEffort(ReasoningEffort.AUTO)
+        val afterReset = repository.settingsState.first().settings
+        assertEquals(ReasoningEffort.AUTO, afterReset.stsReasoningEffort)
+        assertEquals(ReasoningEffort.MINIMAL, afterReset.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.MEDIUM, afterReset.chatAgentReasoningEffort)
     }
 
     @Test

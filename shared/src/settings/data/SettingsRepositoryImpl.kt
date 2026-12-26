@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.CustomModel
@@ -108,6 +109,10 @@ class SettingsRepositoryImpl(
         }
     }
 
+    override suspend fun updateStsReasoningEffort(effort: ReasoningEffort) {
+        localDataSource.updateStsReasoningEffort(effort)
+    }
+
     override suspend fun updateAdditionalSystemPrompt(prompt: String) {
         localDataSource.updateAdditionalSystemPrompt(prompt.ifBlank { "" })
     }
@@ -151,6 +156,10 @@ class SettingsRepositoryImpl(
         if (trimmed.isNotEmpty()) {
             localDataSource.updateSummarizationModelName(trimmed)
         }
+    }
+
+    override suspend fun updateSummarizationReasoningEffort(effort: ReasoningEffort) {
+        localDataSource.updateSummarizationReasoningEffort(effort)
     }
 
     override suspend fun updateSummarizationSystemPrompt(prompt: String) {
@@ -223,6 +232,10 @@ class SettingsRepositoryImpl(
         if (trimmed.isNotEmpty()) {
             localDataSource.updateChatAgentModelName(trimmed)
         }
+    }
+
+    override suspend fun updateChatAgentReasoningEffort(effort: ReasoningEffort) {
+        localDataSource.updateChatAgentReasoningEffort(effort)
     }
 
     override suspend fun updateChatAutoPlayReplies(enabled: Boolean) {

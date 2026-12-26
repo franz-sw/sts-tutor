@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,6 +17,8 @@ data class TutorSessionSettings(
     val useAdditionalSystemPrompt: Boolean = true,
     val summarizationModelName: String = "",
     val summarizationSystemPrompt: String = "",
+    val reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val summarizationReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
 )
 
 data class TutorVocabularyEntry(

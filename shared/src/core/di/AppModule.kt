@@ -73,19 +73,7 @@ val appModule = module {
             override suspend fun getCurrentSettings(): TutorSessionSettings {
                 val settings = settingsRepository.settingsState.first().settings
                 val apiKey = credentialStore.getApiKey(settings.providerId)
-                return TutorSessionSettings(
-                    targetLanguage = settings.targetLanguage,
-                    userLanguage = settings.userLanguage,
-                    cefrLevelCode = settings.cefrLevel.code,
-                    providerId = settings.providerId,
-                    modelName = settings.modelName,
-                    apiKey = apiKey,
-                    additionalSystemPrompt = settings.additionalSystemPrompt,
-                    includeVocabularyInSession = settings.includeVocabularyInSession,
-                    useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
-                    summarizationModelName = settings.summarizationModelName,
-                    summarizationSystemPrompt = settings.summarizationSystemPrompt,
-                )
+                return settings.toTutorSessionSettings(apiKey)
             }
 
             override fun observeSettings(): Flow<TutorSessionSettings> =
@@ -97,19 +85,7 @@ val appModule = module {
                         } else {
                             null
                         }
-                        TutorSessionSettings(
-                            targetLanguage = settings.targetLanguage,
-                            userLanguage = settings.userLanguage,
-                            cefrLevelCode = settings.cefrLevel.code,
-                            providerId = settings.providerId,
-                            modelName = settings.modelName,
-                            apiKey = apiKey,
-                            additionalSystemPrompt = settings.additionalSystemPrompt,
-                            includeVocabularyInSession = settings.includeVocabularyInSession,
-                            useAdditionalSystemPrompt = settings.useAdditionalSystemPrompt,
-                            summarizationModelName = settings.summarizationModelName,
-                            summarizationSystemPrompt = settings.summarizationSystemPrompt,
-                        )
+                        settings.toTutorSessionSettings(apiKey)
                     }
                     .distinctUntilChanged()
 
@@ -409,7 +385,25 @@ val appModule = module {
     }
 }
 
-private suspend fun buildChatSettings(
+internal fun de.franzsw.ststutor.settings.domain.AppSettings.toTutorSessionSettings(
+    apiKey: String?,
+): TutorSessionSettings = TutorSessionSettings(
+    targetLanguage = targetLanguage,
+    userLanguage = userLanguage,
+    cefrLevelCode = cefrLevel.code,
+    providerId = providerId,
+    modelName = modelName,
+    apiKey = apiKey,
+    additionalSystemPrompt = additionalSystemPrompt,
+    includeVocabularyInSession = includeVocabularyInSession,
+    useAdditionalSystemPrompt = useAdditionalSystemPrompt,
+    summarizationModelName = summarizationModelName,
+    summarizationSystemPrompt = summarizationSystemPrompt,
+    reasoningEffort = stsReasoningEffort,
+    summarizationReasoningEffort = summarizationReasoningEffort,
+)
+
+internal suspend fun buildChatSettings(
     state: de.franzsw.ststutor.settings.domain.SettingsState,
     credentialStore: SecureCredentialStore,
 ): ChatSettings {
@@ -450,6 +444,7 @@ private suspend fun buildChatSettings(
         saveSessionPermanently = settings.chatSaveSessionPermanently,
         additionalSystemPrompt = settings.chatAdditionalSystemPrompt,
         isReadyForChat = state.isReadyForChat,
+        agentReasoningEffort = settings.chatAgentReasoningEffort,
     )
 }
 

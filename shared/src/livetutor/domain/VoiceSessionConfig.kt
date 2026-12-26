@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
+
 data class VoiceSessionConfig(
     val modelName: String,
     val apiKey: String,
@@ -13,4 +15,10 @@ data class VoiceSessionConfig(
     val language: String? = null,
     val audioFormat: AudioFormat = AudioFormat(),
     val tools: List<ToolDefinition> = emptyList(),
+    /**
+     * Vendor-agnostic reasoning effort for the realtime session.
+     * [ReasoningEffort.AUTO] (the default) sends no reasoning parameter so
+     * the provider/model default applies.
+     */
+    val reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
 )

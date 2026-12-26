@@ -116,6 +116,7 @@ class TutorSessionController(
                 systemInstructions = instructions,
                 language = settings.targetLanguage,
                 tools = TutorTools.definitionsFor(settings.includeVocabularyInSession),
+                reasoningEffort = settings.reasoningEffort,
             ),
         )
         currentSession = session

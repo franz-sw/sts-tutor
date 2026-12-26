@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.chat.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.usage.domain.UsageCategory
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ data class ChatSettings(
     val saveSessionPermanently: Boolean,
     val additionalSystemPrompt: String,
     val isReadyForChat: Boolean,
+    val agentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
 )
 
 interface ChatSettingsPort {

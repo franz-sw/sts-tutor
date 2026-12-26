@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.settings.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
+
 data class AppSettings(
     val targetLanguage: String = DEFAULT_TARGET_LANGUAGE,
     val userLanguage: String = DEFAULT_USER_LANGUAGE,
@@ -22,6 +24,9 @@ data class AppSettings(
     val chatIncludeVocabulary: Boolean = DEFAULT_CHAT_INCLUDE_VOCABULARY,
     val chatSaveSessionPermanently: Boolean = DEFAULT_CHAT_SAVE_SESSION_PERMANENTLY,
     val chatAdditionalSystemPrompt: String = DEFAULT_CHAT_ADDITIONAL_SYSTEM_PROMPT,
+    val stsReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val summarizationReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val chatAgentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
 ) {
     companion object {
         const val DEFAULT_TARGET_LANGUAGE = "hu"

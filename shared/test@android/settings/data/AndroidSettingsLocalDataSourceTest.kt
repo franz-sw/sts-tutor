@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.PromptHistoryEntry
 import kotlinx.coroutines.CoroutineScope
@@ -154,6 +155,55 @@ class AndroidSettingsLocalDataSourceTest {
         val source = AndroidSettingsLocalDataSource(dataStore)
 
         assertEquals(emptyList(), source.promptHistory.first())
+    }
+
+    @Test
+    fun reasoningEffortsDefaultToAutoAndSurviveDataStoreReopen() = runTest {
+        val directory = Files.createTempDirectory("app-settings-reasoning-test").toFile()
+        val file = directory.resolve("reasoning_effort.preferences_pb")
+
+        try {
+            withDataStore(file) { source ->
+                val initial = source.settings.first()
+                assertEquals(ReasoningEffort.AUTO, initial.stsReasoningEffort)
+                assertEquals(ReasoningEffort.AUTO, initial.summarizationReasoningEffort)
+                assertEquals(ReasoningEffort.AUTO, initial.chatAgentReasoningEffort)
+                source.updateStsReasoningEffort(ReasoningEffort.LOW)
+                source.updateSummarizationReasoningEffort(ReasoningEffort.MINIMAL)
+                source.updateChatAgentReasoningEffort(ReasoningEffort.MEDIUM)
+            }
+            withDataStore(file) { source ->
+                val reopened = source.settings.first()
+                assertEquals(ReasoningEffort.LOW, reopened.stsReasoningEffort)
+                assertEquals(ReasoningEffort.MINIMAL, reopened.summarizationReasoningEffort)
+                assertEquals(ReasoningEffort.MEDIUM, reopened.chatAgentReasoningEffort)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unknownStoredReasoningEffortValuesFallBackToAuto() = runTest {
+        val dataStore = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(
+                preferencesOf(
+                    stringPreferencesKey("sts_reasoning_effort") to "bogus",
+                    stringPreferencesKey("summarization_reasoning_effort") to "high",
+                    stringPreferencesKey("chat_agent_reasoning_effort") to "",
+                ),
+            )
+
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                return transform(data.value).also { data.value = it }
+            }
+        }
+        val source = AndroidSettingsLocalDataSource(dataStore)
+
+        val settings = source.settings.first()
+        assertEquals(ReasoningEffort.AUTO, settings.stsReasoningEffort)
+        assertEquals(ReasoningEffort.HIGH, settings.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, settings.chatAgentReasoningEffort)
     }
 
     private suspend fun withDataStore(file: File, test: suspend (AndroidSettingsLocalDataSource) -> Unit) {

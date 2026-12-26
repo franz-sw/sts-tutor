@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {
@@ -13,6 +14,7 @@ interface SettingsRepository {
     suspend fun updateCefrLevel(level: CefrLevel)
     suspend fun updateProviderId(providerId: String)
     suspend fun updateModelName(modelName: String)
+    suspend fun updateStsReasoningEffort(effort: ReasoningEffort)
     suspend fun updateAdditionalSystemPrompt(prompt: String)
     suspend fun resetAdditionalSystemPrompt()
     suspend fun recordPromptHistory(text: String)
@@ -20,6 +22,7 @@ interface SettingsRepository {
     suspend fun updateIncludeVocabularyInSession(enabled: Boolean)
     suspend fun updateUseAdditionalSystemPrompt(enabled: Boolean)
     suspend fun updateSummarizationModelName(modelName: String)
+    suspend fun updateSummarizationReasoningEffort(effort: ReasoningEffort)
     suspend fun updateSummarizationSystemPrompt(prompt: String)
     suspend fun resetSummarizationSystemPrompt()
     suspend fun saveApiKey(providerId: String, apiKey: String)
@@ -32,6 +35,7 @@ interface SettingsRepository {
     suspend fun updateChatTtsVoiceId(voiceId: String)
     suspend fun updateChatAgentProviderId(providerId: String)
     suspend fun updateChatAgentModelName(modelName: String)
+    suspend fun updateChatAgentReasoningEffort(effort: ReasoningEffort)
     suspend fun updateChatAutoPlayReplies(enabled: Boolean)
     suspend fun updateChatIncludeVocabulary(enabled: Boolean)
     suspend fun updateChatSaveSessionPermanently(enabled: Boolean)

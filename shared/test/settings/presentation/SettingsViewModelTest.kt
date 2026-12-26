@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.presentation
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.presentation.platform.ToastManager
 import de.franzsw.ststutor.core.presentation.platform.ToastMessage
 import de.franzsw.ststutor.core.presentation.platform.ToastType
@@ -96,6 +97,10 @@ class SettingsViewModelTest {
             appSettings.update { it.copy(modelName = modelName) }
         }
 
+        override suspend fun updateStsReasoningEffort(effort: ReasoningEffort) {
+            appSettings.update { it.copy(stsReasoningEffort = effort) }
+        }
+
         override suspend fun updateAdditionalSystemPrompt(prompt: String) {
             appSettings.update { it.copy(additionalSystemPrompt = prompt.ifBlank { "" }) }
         }
@@ -129,6 +134,10 @@ class SettingsViewModelTest {
 
         override suspend fun updateSummarizationModelName(modelName: String) {
             appSettings.update { it.copy(summarizationModelName = modelName) }
+        }
+
+        override suspend fun updateSummarizationReasoningEffort(effort: ReasoningEffort) {
+            appSettings.update { it.copy(summarizationReasoningEffort = effort) }
         }
 
         override suspend fun updateSummarizationSystemPrompt(prompt: String) {
@@ -173,6 +182,10 @@ class SettingsViewModelTest {
 
         override suspend fun updateChatAgentModelName(modelName: String) {
             appSettings.update { it.copy(chatAgentModelName = modelName) }
+        }
+
+        override suspend fun updateChatAgentReasoningEffort(effort: ReasoningEffort) {
+            appSettings.update { it.copy(chatAgentReasoningEffort = effort) }
         }
 
         override suspend fun updateChatAutoPlayReplies(enabled: Boolean) {
