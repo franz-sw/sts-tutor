@@ -1,7 +1,7 @@
 ---
 description: Creates commits, pushes the current branch, and opens pull requests. Does not edit source. Use for commit, push, and pull-request work.
 mode: all
-model: openrouter/meta/muse-ember
+model: openrouter/meta/muse-ember-1.1
 color: "#2f9e44"
 permissions:
   - action: "*"

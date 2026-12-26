@@ -1,7 +1,7 @@
 ---
 description: Read-only code reviewer for diffs and files. Checks KMP/Amper boundaries, correctness, Compose pitfalls, and test coverage before committing.
 mode: subagent
-model: openrouter/meta/muse-ember
+model: openrouter/meta/muse-ember-1.1
 color: "#ae3ec9"
 permissions:
   - action: "*"

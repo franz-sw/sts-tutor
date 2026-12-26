@@ -1,7 +1,7 @@
 ---
 description: Use for every codebase or web research task before editing. Searches code, traces behavior, and looks up current documentation. Read-only. Do not use to apply changes, or to open one file whose path is already known.
 mode: subagent
-model: openrouter/meta/muse-ember
+model: openrouter/meta/muse-ember-1.1
 color: "#3d8bfd"
 permissions:
   - action: "*"

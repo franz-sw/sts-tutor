@@ -77,7 +77,7 @@ Canonical project context, architecture, domain rules, and workflow conventions 
 
 ## 6. Subagents (OpenCode)
 
-Subagents run on much cheaper models (`openrouter/meta/muse-ember`), so delegating well-scoped work is encouraged to keep costs low and the primary context focused. Treat delegation as a judgment call: delegate cleanly separable work, and handle quick single-step edits directly.
+Subagents run on much cheaper models (`openrouter/meta/muse-ember-1.1`), so delegating well-scoped work is encouraged to keep costs low and the primary context focused. Treat delegation as a judgment call: delegate cleanly separable work, and handle quick single-step edits directly.
 
 - **Parallelize independent work**: Spawn multiple subagents concurrently for non-overlapping tasks (e.g., parallel `explore` lookups or `fast` edits to disjoint files). Never write to the same file in parallel.
 - **`explore`** (read-only): Codebase research, tracing behavior, and web/docs lookups before editing.

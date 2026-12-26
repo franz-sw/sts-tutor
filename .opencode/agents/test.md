@@ -1,7 +1,7 @@
 ---
 description: Writes, updates, and runs unit and UI tests using Amper. Focused on test files and fakes while keeping production code untouched unless asked.
 mode: subagent
-model: openrouter/meta/muse-ember
+model: openrouter/meta/muse-ember-1.1
 color: "#0ca678"
 permissions:
   - action: subagent

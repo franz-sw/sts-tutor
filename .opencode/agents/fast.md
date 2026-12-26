@@ -1,7 +1,7 @@
 ---
 description: Fast, low-cost subagent for straightforward, well-scoped tasks that do not require complex reasoning (boilerplate, mechanical edits, simple fixes, config updates, or running build/check commands).
 mode: subagent
-model: openrouter/meta/muse-ember
+model: openrouter/meta/muse-ember-1.1
 color: "#f59f00"
 permissions:
   - action: subagent
