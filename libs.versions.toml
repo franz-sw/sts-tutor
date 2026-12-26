@@ -6,6 +6,7 @@ kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.9.0"
 ktor = "3.6.3"
 navigation3 = "1.2.0"
+navigationevent = "1.1.0"
 koin = "4.2.2"
 room3 = "3.0.3"
 sqlite = "2.7.1"
@@ -24,6 +25,7 @@ ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.re
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
 
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }

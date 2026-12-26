@@ -83,6 +83,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import de.franzsw.ststutor.chat.domain.ChatInputType
 import de.franzsw.ststutor.chat.domain.ChatMessage
 import de.franzsw.ststutor.chat.domain.ChatMessageRole
@@ -155,6 +158,13 @@ fun ChatScreen(
     }
 
     val activeSession = state.activeSession
+    // System back closes the open session (back to the lobby) instead of exiting the app.
+    val navigationEventState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = navigationEventState,
+        isBackEnabled = activeSession != null,
+        onBackCompleted = { onAction(ChatAction.ExitActiveSession) },
+    )
     if (activeSession == null) {
         ChatLobbyContent(
             state = state,

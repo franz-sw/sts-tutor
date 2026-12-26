@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
@@ -66,6 +67,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import de.franzsw.ststutor.core.presentation.design_system.components.CustomElevatedCard
 import de.franzsw.ststutor.core.presentation.design_system.components.LCHeadline
 import de.franzsw.ststutor.core.presentation.design_system.format.formatCompactCount
@@ -147,6 +151,14 @@ fun LiveTutorScreen(
     val minorIssuesListState = rememberLazyListState()
     val isActiveSession = state.connectionState == TutorConnectionState.CONNECTING ||
         state.connectionState == TutorConnectionState.CONNECTED
+    var showEndSessionConfirmation by remember { mutableStateOf(false) }
+    // System back while a session is running asks for confirmation instead of exiting the app.
+    val navigationEventState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = navigationEventState,
+        isBackEnabled = isActiveSession,
+        onBackCompleted = { showEndSessionConfirmation = true },
+    )
     val hasMinorFeedback = state.visibleMinorIssues.isNotEmpty()
     val showMinorFeedbackSection = isActiveSession || hasMinorFeedback
     val newestMinorIssueId = state.visibleMinorIssues.firstOrNull()?.id
@@ -256,6 +268,29 @@ fun LiveTutorScreen(
             summaries = state.savedSummaries,
             onSelect = { summary -> onAction(LiveTutorAction.SelectPreviousSummary(summary)) },
             onDismiss = { onAction(LiveTutorAction.DismissPreviousSessionSheet) },
+        )
+    }
+
+    if (showEndSessionConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showEndSessionConfirmation = false },
+            title = { Text("End session?") },
+            text = { Text("Your live tutoring session will be stopped.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showEndSessionConfirmation = false
+                        onAction(LiveTutorAction.EndSession)
+                    },
+                ) {
+                    Text("End session", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndSessionConfirmation = false }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }
