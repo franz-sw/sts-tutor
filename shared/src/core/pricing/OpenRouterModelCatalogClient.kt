@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.core.pricing
 
 import de.franzsw.ststutor.core.domain.ReasoningEffort
+import de.franzsw.ststutor.settings.domain.ModelRole
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -22,7 +23,35 @@ data class OpenRouterCatalogEntry(
     val reasoningSupportedEfforts: List<String> = emptyList(),
     val reasoningDefaultEffort: String? = null,
     val reasoningMandatory: Boolean = false,
+    val inputModalities: List<String> = emptyList(),
+    val outputModalities: List<String> = emptyList(),
+    val endpoints: List<String> = emptyList(),
 ) {
+    /**
+     * Whether this entry's catalog metadata proves it can serve [role].
+     *
+     * Strict roles (voice/STT/TTS) require the relevant modality to be
+     * present, so entries cached before capability metadata existed (all
+     * lists empty) never match them. Text roles stay lenient for entries
+     * without any metadata, but once modalities are known the model must
+     * output text (and no audio/speech/transcription) and serve the
+     * chat-completions endpoint when endpoints are known. The voice
+     * modality test is necessary but not sufficient — `gpt-audio` also
+     * passes it — so the provider allowlist in `RegistryProviderCatalog`
+     * remains the authority for the voice role.
+     */
+    fun supportsRole(role: ModelRole): Boolean = when (role) {
+        ModelRole.VOICE ->
+            "audio" in inputModalities && "audio" in outputModalities
+        ModelRole.CHAT_STT -> "transcription" in outputModalities
+        ModelRole.CHAT_TTS -> "speech" in outputModalities
+        ModelRole.SUMMARIZATION, ModelRole.CHAT_AGENT ->
+            ("text" in outputModalities || outputModalities.isEmpty()) &&
+                "audio" !in outputModalities &&
+                "speech" !in outputModalities &&
+                "transcription" !in outputModalities &&
+                (endpoints.isEmpty() || endpoints.any { it.contains(CHAT_COMPLETIONS_ENDPOINT) })
+    }
     /**
      * Reasoning efforts offered for this model: known wire values only
      * (provider-only levels such as `max` and `auto` are dropped), with
@@ -35,6 +64,10 @@ data class OpenRouterCatalogEntry(
             }?.takeIf { it != ReasoningEffort.AUTO }
         }.toSet()
         return if (reasoningMandatory) efforts - ReasoningEffort.NONE else efforts
+    }
+
+    companion object {
+        const val CHAT_COMPLETIONS_ENDPOINT = "/api/v1/chat/completions"
     }
 }
 
@@ -79,12 +112,16 @@ class OpenRouterModelCatalogClient(
     suspend fun getCachedReasoningEfforts(modelId: String): Set<ReasoningEffort>? =
         cache.getCachedModels().firstOrNull { it.id == modelId.trim() }?.resolvedReasoningEfforts()
 
-    suspend fun searchCached(query: String): List<OpenRouterCatalogEntry> {
+    suspend fun searchCached(
+        query: String,
+        role: ModelRole? = null,
+    ): List<OpenRouterCatalogEntry> {
         val normalized = query.trim().lowercase()
-        val cached = cache.getCachedModels()
-        if (normalized.isEmpty()) return cached
-        return cached.filter {
-            it.id.lowercase().contains(normalized) || it.name.lowercase().contains(normalized)
+        return cache.getCachedModels().filter { entry ->
+            (normalized.isEmpty() ||
+                entry.id.lowercase().contains(normalized) ||
+                entry.name.lowercase().contains(normalized)) &&
+                (role == null || entry.supportsRole(role))
         }
     }
 
@@ -125,6 +162,15 @@ class OpenRouterModelCatalogClient(
                     ?: emptyList(),
                 reasoningDefaultEffort = item.reasoning?.defaultEffort?.trim()?.takeIf { it.isNotEmpty() },
                 reasoningMandatory = item.reasoning?.mandatory ?: false,
+                inputModalities = item.architecture?.inputModalities.orEmpty()
+                    .map { it.trim().lowercase() }
+                    .filter { it.isNotEmpty() },
+                outputModalities = item.architecture?.outputModalities.orEmpty()
+                    .map { it.trim().lowercase() }
+                    .filter { it.isNotEmpty() },
+                endpoints = item.endpoints.orEmpty()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
             )
         }
     }
@@ -140,6 +186,16 @@ class OpenRouterModelCatalogClient(
         val name: String? = null,
         val pricing: OpenRouterPricingDto? = null,
         val reasoning: OpenRouterReasoningDto? = null,
+        val architecture: OpenRouterArchitectureDto? = null,
+        val endpoints: List<String> = emptyList(),
+    )
+
+    @Serializable
+    private data class OpenRouterArchitectureDto(
+        @SerialName("input_modalities")
+        val inputModalities: List<String> = emptyList(),
+        @SerialName("output_modalities")
+        val outputModalities: List<String> = emptyList(),
     )
 
     @Serializable

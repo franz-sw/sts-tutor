@@ -66,6 +66,37 @@ class RegistryProviderCatalogTest {
         defaultSummarizationModelName = "grok-4.7",
     )
 
+    private fun openRouterStub() = StubProvider(
+        id = "openrouter",
+        displayName = "OpenRouter",
+        supportedModels = listOf(
+            ModelOption(id = "openai/gpt-realtime-2.1", displayName = "OpenAI GPT Realtime 2.1"),
+        ),
+        defaultModelName = "openai/gpt-realtime-2.1",
+        supportedSummarizationModels = listOf(
+            ModelOption(id = "openai/gpt-5.4-mini", displayName = "OpenAI GPT-5.4 Mini"),
+        ),
+        defaultSummarizationModelName = "openai/gpt-5.4-mini",
+    )
+
+    private fun openAiStub() = StubProvider(
+        id = "openai_realtime",
+        displayName = "OpenAI",
+        supportedModels = listOf(ModelOption("gpt-realtime-2.1", "GPT Realtime 2.1")),
+        defaultModelName = "gpt-realtime-2.1",
+        supportedSummarizationModels = listOf(ModelOption("gpt-5.4-mini", "GPT-5.4 Mini")),
+        defaultSummarizationModelName = "gpt-5.4-mini",
+    )
+
+    private fun credentialStoreWithKey(keyedProviderId: String) = object : SecureCredentialStore {
+        override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
+        override suspend fun getApiKey(providerId: String): String? =
+            if (providerId == keyedProviderId) "test-key" else null
+        override suspend fun hasApiKey(providerId: String): Boolean = providerId == keyedProviderId
+        override suspend fun clearApiKey(providerId: String) = Unit
+        override fun observeHasKey(providerId: String): Flow<Boolean> = flowOf(providerId == keyedProviderId)
+    }
+
     @Test
     fun mapsProviderAndModelOptionsPreservingIdsAndDisplayNames() {
         val catalog = RegistryProviderCatalog(DefaultProviderRegistry(listOf(grokStub())))
@@ -284,11 +315,227 @@ class RegistryProviderCatalogTest {
         assertEquals(listOf("anthropic/claude-sonnet-4"), openRouterResults.map { it.id })
         assertNotNull(openRouterResults.single().pricing)
 
-        val openAiResults = catalog.searchModels("openai_realtime", ModelRole.VOICE, "4o").getOrThrow()
-        assertEquals(listOf("gpt-4o-realtime-preview"), openAiResults.map { it.id })
+        // Direct-provider VOICE search is allowlist-only and skips the remote
+        // fetch, so only the built-in realtime model matches (never
+        // "gpt-4o-realtime-preview" from the /v1/models payload).
+        val openAiResults = catalog.searchModels("openai_realtime", ModelRole.VOICE, "realtime").getOrThrow()
+        assertEquals(listOf("gpt-realtime-2.1"), openAiResults.map { it.id })
 
         // Unkeyed grok_voice falls back to local filtering
         val grokResults = catalog.searchModels("grok_voice", ModelRole.VOICE, "latest").getOrThrow()
         assertEquals(listOf("grok-voice-latest"), grokResults.map { it.id })
+    }
+
+    @Test
+    fun voiceSearchIsAllowlistOnlyAndSkipsDirectFetch() = runTest {
+        val requestedUrls = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            requestedUrls += request.url.toString()
+            respond(
+                content = """
+                    {"data":[
+                      {"id":"gpt-4o"},
+                      {"id":"whisper-1"},
+                      {"id":"tts-1"},
+                      {"id":"text-embedding-3-small"},
+                      {"id":"gpt-realtime-2.1"},
+                      {"id":"gpt-4o-realtime-preview"}
+                    ]}
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val catalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(openAiStub())),
+            httpClient = HttpClient(engine),
+            credentialStore = credentialStoreWithKey("openai_realtime"),
+        )
+
+        val results = catalog.searchModels("openai_realtime", ModelRole.VOICE, "").getOrThrow()
+        assertEquals(listOf("gpt-realtime-2.1"), results.map { it.id })
+        // The direct /v1/models fetch is skipped for VOICE: the allowlist is
+        // authoritative and remote ids (even realtime-named ones not on it)
+        // never enter the picker.
+        assertTrue(requestedUrls.none { it.contains("api.openai.com") })
+
+        val noMatch = catalog.searchModels("openai_realtime", ModelRole.VOICE, "4o").getOrThrow()
+        assertTrue(noMatch.isEmpty())
+    }
+
+    @Test
+    fun openRouterSearchFiltersByRoleAndQueriesRoleModalities() = runTest {
+        val requestedUrls = mutableListOf<String>()
+        val mixedPayload = """
+            {"data":[
+              {"id":"openai/gpt-audio","name":"GPT Audio",
+               "architecture":{"input_modalities":["text","audio"],"output_modalities":["text","audio"]},
+               "endpoints":["/api/v1/chat/completions"]},
+              {"id":"google/lyria-3-pro","name":"Lyria Music",
+               "architecture":{"input_modalities":["text"],"output_modalities":["audio"]},
+               "endpoints":["/api/v1/chat/completions"]},
+              {"id":"anthropic/claude-sonnet-4","name":"Claude Sonnet 4",
+               "architecture":{"input_modalities":["text"],"output_modalities":["text"]},
+               "endpoints":["/api/v1/chat/completions"]},
+              {"id":"elevenlabs/eleven-flash-v2.5","name":"Eleven Flash",
+               "architecture":{"input_modalities":["text"],"output_modalities":["speech"]},
+               "endpoints":["/api/v1/audio/speech"]},
+              {"id":"mistralai/voxtral-mini-tts-2603","name":"Voxtral Mini TTS",
+               "architecture":{"input_modalities":["text"],"output_modalities":["speech"]},
+               "endpoints":["/api/v1/audio/speech"]},
+              {"id":"deepgram/nova-3","name":"Deepgram Nova-3",
+               "architecture":{"input_modalities":["audio"],"output_modalities":["transcription"]},
+               "endpoints":["/api/v1/audio/transcriptions"]},
+              {"id":"openai/gpt-realtime-2.1","name":"GPT Realtime 2.1",
+               "architecture":{"input_modalities":["text","audio"],"output_modalities":["text","audio"]},
+               "endpoints":["/api/v1/chat/completions"]}
+            ]}
+        """.trimIndent()
+        val engine = MockEngine { request ->
+            requestedUrls += request.url.toString()
+            respond(
+                content = mixedPayload,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val catalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(openRouterStub())),
+            openRouterCatalogClient = OpenRouterModelCatalogClient(HttpClient(engine), InMemoryOpenRouterModelCache()),
+        )
+
+        // VOICE: only the allowlisted realtime model; gpt-audio/music dropped.
+        val voice = catalog.searchModels("openrouter", ModelRole.VOICE, "").getOrThrow()
+        assertEquals(listOf("openai/gpt-realtime-2.1"), voice.map { it.id })
+        assertTrue(requestedUrls.last().contains("output_modalities=audio"))
+
+        // STT: dedicated transcription models only (built-in list + remote).
+        val stt = catalog.searchModels("openrouter", ModelRole.CHAT_STT, "").getOrThrow()
+        assertEquals(listOf("elevenlabs/scribe-v3", "deepgram/nova-3"), stt.map { it.id })
+        assertTrue(requestedUrls.last().contains("output_modalities=transcription"))
+
+        // TTS: the full speech set is kept, including the non-ElevenLabs
+        // Voxtral model — OpenRouter forwards only the matched provider's
+        // options, so the hardcoded ElevenLabs options are tolerated.
+        val tts = catalog.searchModels("openrouter", ModelRole.CHAT_TTS, "").getOrThrow()
+        assertEquals(
+            listOf("elevenlabs/eleven-flash-v2.5", "elevenlabs/eleven-v4-turbo", "mistralai/voxtral-mini-tts-2603"),
+            tts.map { it.id },
+        )
+        assertTrue(requestedUrls.last().contains("output_modalities=speech"))
+
+        // Text roles: text chat-completions models only.
+        val summarization = catalog.searchModels("openrouter", ModelRole.SUMMARIZATION, "").getOrThrow()
+        assertEquals(listOf("openai/gpt-5.4-mini", "anthropic/claude-sonnet-4"), summarization.map { it.id })
+        val summarizationUrl = requestedUrls.last().replace("%2f", "/", ignoreCase = true)
+        assertTrue(summarizationUrl.contains("output_modalities=text"))
+        assertTrue(summarizationUrl.contains("endpoints=/api/v1/chat/completions"))
+
+        val chatAgent = catalog.searchModels("openrouter", ModelRole.CHAT_AGENT, "").getOrThrow()
+        assertEquals(listOf("openai/gpt-5.4-mini", "anthropic/claude-sonnet-4"), chatAgent.map { it.id })
+        val chatAgentUrl = requestedUrls.last().replace("%2f", "/", ignoreCase = true)
+        assertTrue(chatAgentUrl.contains("output_modalities=text"))
+        assertTrue(chatAgentUrl.contains("endpoints=/api/v1/chat/completions"))
+    }
+
+    @Test
+    fun directTextSearchExcludesNonChatModelIds() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {"data":[
+                      {"id":"gpt-4o"},
+                      {"id":"gpt-5.4"},
+                      {"id":"whisper-1"},
+                      {"id":"tts-1"},
+                      {"id":"text-embedding-3-small"},
+                      {"id":"gpt-realtime-2.1"},
+                      {"id":"grok-voice-3.0"},
+                      {"id":"dall-e-3"},
+                      {"id":"gpt-image-1"}
+                    ]}
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val catalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(openAiStub())),
+            httpClient = HttpClient(engine),
+            credentialStore = credentialStoreWithKey("openai_realtime"),
+        )
+
+        val summarization = catalog.searchModels("openai_realtime", ModelRole.SUMMARIZATION, "").getOrThrow()
+        assertEquals(listOf("gpt-5.4-mini", "gpt-4o", "gpt-5.4"), summarization.map { it.id })
+
+        val chatAgent = catalog.searchModels("openai_realtime", ModelRole.CHAT_AGENT, "").getOrThrow()
+        assertEquals(listOf("gpt-5.4-mini", "gpt-4o", "gpt-5.4"), chatAgent.map { it.id })
+    }
+
+    @Test
+    fun openRouterCachedFallbackAppliesSameRoleFiltering() = runTest {
+        fun cachedEntry(
+            id: String,
+            inputModalities: List<String> = emptyList(),
+            outputModalities: List<String> = emptyList(),
+            endpoints: List<String> = emptyList(),
+        ) = de.franzsw.ststutor.core.pricing.OpenRouterCatalogEntry(
+            id = id,
+            name = id,
+            inputModalities = inputModalities,
+            outputModalities = outputModalities,
+            endpoints = endpoints,
+        )
+
+        val chatEndpoint = listOf("/api/v1/chat/completions")
+        val cache = InMemoryOpenRouterModelCache(
+            initialEntries = listOf(
+                cachedEntry(
+                    id = "openai/gpt-realtime-2.1",
+                    inputModalities = listOf("text", "audio"),
+                    outputModalities = listOf("text", "audio"),
+                    endpoints = chatEndpoint,
+                ),
+                cachedEntry(
+                    id = "openai/gpt-audio",
+                    inputModalities = listOf("text", "audio"),
+                    outputModalities = listOf("text", "audio"),
+                    endpoints = chatEndpoint,
+                ),
+                cachedEntry(
+                    id = "anthropic/claude-sonnet-4",
+                    inputModalities = listOf("text"),
+                    outputModalities = listOf("text"),
+                    endpoints = chatEndpoint,
+                ),
+                cachedEntry(
+                    id = "deepgram/nova-3",
+                    inputModalities = listOf("audio"),
+                    outputModalities = listOf("transcription"),
+                    endpoints = listOf("/api/v1/audio/transcriptions"),
+                ),
+                cachedEntry(id = "some/legacy-model"),
+            ),
+        )
+        val engine = MockEngine {
+            respond(content = "Service Unavailable", status = HttpStatusCode.ServiceUnavailable)
+        }
+        val catalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(openRouterStub())),
+            openRouterCatalogClient = OpenRouterModelCatalogClient(HttpClient(engine), cache),
+        )
+
+        // Offline: the voice allowlist still drops the cached gpt-audio entry.
+        val voice = catalog.searchModels("openrouter", ModelRole.VOICE, "").getOrThrow()
+        assertEquals(listOf("openai/gpt-realtime-2.1"), voice.map { it.id })
+
+        val stt = catalog.searchModels("openrouter", ModelRole.CHAT_STT, "").getOrThrow()
+        assertEquals(listOf("elevenlabs/scribe-v3", "deepgram/nova-3"), stt.map { it.id })
+
+        val summarization = catalog.searchModels("openrouter", ModelRole.SUMMARIZATION, "").getOrThrow()
+        assertEquals(
+            listOf("openai/gpt-5.4-mini", "anthropic/claude-sonnet-4", "some/legacy-model"),
+            summarization.map { it.id },
+        )
     }
 }

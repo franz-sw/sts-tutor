@@ -7,6 +7,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import de.franzsw.ststutor.core.domain.ReasoningEffort
+import de.franzsw.ststutor.settings.domain.ModelRole
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -197,5 +198,137 @@ class OpenRouterModelCatalogClientTest {
         assertTrue(result.isFailure)
         assertEquals(3.0, client.getCachedPricing("anthropic/claude-sonnet-4")?.inputUsdPer1M)
         assertEquals(1, client.searchCached("claude").size)
+    }
+
+    @Test
+    fun parsesCapabilityMetadataAndCachesItWithPricing() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "data": [
+                        {
+                          "id": "openai/gpt-realtime-2.1",
+                          "name": "OpenAI GPT Realtime 2.1",
+                          "pricing": { "prompt": "0.000004", "completion": "0.000024" },
+                          "architecture": {
+                            "input_modalities": ["text", "audio"],
+                            "output_modalities": ["text", "audio"]
+                          },
+                          "endpoints": ["/api/v1/chat/completions"]
+                        },
+                        {
+                          "id": "anthropic/claude-sonnet-4",
+                          "name": "Claude Sonnet 4",
+                          "architecture": {
+                            "input_modalities": ["text"],
+                            "output_modalities": ["text"]
+                          },
+                          "endpoints": ["/api/v1/chat/completions"]
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val cache = InMemoryOpenRouterModelCache()
+        val client = OpenRouterModelCatalogClient(HttpClient(engine), cache)
+
+        val models = client.fetchModels().getOrThrow()
+        assertEquals(2, models.size)
+
+        val realtime = models.first { it.id == "openai/gpt-realtime-2.1" }
+        assertEquals(listOf("text", "audio"), realtime.inputModalities)
+        assertEquals(listOf("text", "audio"), realtime.outputModalities)
+        assertEquals(listOf("/api/v1/chat/completions"), realtime.endpoints)
+
+        val text = models.first { it.id == "anthropic/claude-sonnet-4" }
+        assertEquals(listOf("text"), text.inputModalities)
+        assertEquals(listOf("text"), text.outputModalities)
+        assertEquals(listOf("/api/v1/chat/completions"), text.endpoints)
+
+        // Capability metadata survives the cache upsert performed by fetchModels.
+        val cached = client.searchCached("gpt-realtime").single()
+        assertEquals(listOf("text", "audio"), cached.inputModalities)
+        assertEquals(listOf("text", "audio"), cached.outputModalities)
+        assertEquals(listOf("/api/v1/chat/completions"), cached.endpoints)
+    }
+
+    @Test
+    fun searchCachedAppliesPerRoleCapabilityPredicate() = runTest {
+        fun entry(
+            id: String,
+            inputModalities: List<String> = emptyList(),
+            outputModalities: List<String> = emptyList(),
+            endpoints: List<String> = emptyList(),
+        ) = OpenRouterCatalogEntry(
+            id = id,
+            name = id,
+            inputModalities = inputModalities,
+            outputModalities = outputModalities,
+            endpoints = endpoints,
+        )
+
+        val chatEndpoint = listOf("/api/v1/chat/completions")
+        val cache = InMemoryOpenRouterModelCache(
+            initialEntries = listOf(
+                entry(
+                    id = "openai/gpt-realtime-2.1",
+                    inputModalities = listOf("text", "audio"),
+                    outputModalities = listOf("text", "audio"),
+                    endpoints = chatEndpoint,
+                ),
+                entry(
+                    id = "anthropic/claude-sonnet-4",
+                    inputModalities = listOf("text"),
+                    outputModalities = listOf("text"),
+                    endpoints = chatEndpoint,
+                ),
+                entry(
+                    id = "deepgram/nova-3",
+                    inputModalities = listOf("audio"),
+                    outputModalities = listOf("transcription"),
+                    endpoints = listOf("/api/v1/audio/transcriptions"),
+                ),
+                entry(
+                    id = "elevenlabs/eleven-flash-v2.5",
+                    inputModalities = listOf("text"),
+                    outputModalities = listOf("speech"),
+                    endpoints = listOf("/api/v1/audio/speech"),
+                ),
+                // Cached before capability metadata existed: no modalities/endpoints.
+                entry(id = "some/legacy-model"),
+            ),
+        )
+        val client = OpenRouterModelCatalogClient(HttpClient(MockEngine { respond("") }), cache)
+
+        // Without a role the legacy name-only behaviour is preserved.
+        assertEquals(5, client.searchCached("").size)
+
+        assertEquals(
+            listOf("openai/gpt-realtime-2.1"),
+            client.searchCached("", ModelRole.VOICE).map { it.id },
+        )
+        assertEquals(
+            listOf("deepgram/nova-3"),
+            client.searchCached("", ModelRole.CHAT_STT).map { it.id },
+        )
+        assertEquals(
+            listOf("elevenlabs/eleven-flash-v2.5"),
+            client.searchCached("", ModelRole.CHAT_TTS).map { it.id },
+        )
+        // Text roles tolerate the metadata-less legacy entry; strict roles above do not.
+        val textIds = listOf("anthropic/claude-sonnet-4", "some/legacy-model")
+        assertEquals(textIds, client.searchCached("", ModelRole.SUMMARIZATION).map { it.id })
+        assertEquals(textIds, client.searchCached("", ModelRole.CHAT_AGENT).map { it.id })
+
+        // Query and role filters compose.
+        assertTrue(client.searchCached("claude", ModelRole.CHAT_STT).isEmpty())
+        assertEquals(
+            listOf("openai/gpt-realtime-2.1"),
+            client.searchCached("realtime", ModelRole.VOICE).map { it.id },
+        )
     }
 }

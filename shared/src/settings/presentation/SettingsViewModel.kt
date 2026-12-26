@@ -46,6 +46,12 @@ class SettingsViewModel(
 
     private var modelSearchJob: Job? = null
 
+    // Role/provider the current [SettingsUiState.modelSearchResults] were
+    // produced for; stale results from another role or provider must not
+    // make a model selectable (see isModelAllowedForRole).
+    private var modelSearchRole: ModelRole? = null
+    private var modelSearchProviderId: String? = null
+
     init {
         viewModelScope.launch {
             combine(settingsRepository.settingsState, settingsRepository.customModels) { domainState, customModels ->
@@ -71,8 +77,16 @@ class SettingsViewModel(
                     )
                 }
                 val defaultModel = providerCatalog.defaultModelNameForProvider(effectiveProviderId)
+                // Voice is allowlist-based (built-in realtime + custom models
+                // in `models`), so a persisted model outside that set — e.g.
+                // a text LLM saved before role filtering existed — resets to
+                // the provider default instead of staying active.
+                val voiceModelUnsupported = settings.modelName.isNotBlank() &&
+                    models.isNotEmpty() &&
+                    settings.modelName !in models.map { it.id }
                 val effectiveModelName = when {
-                    providerFellBack -> defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
+                    providerFellBack || voiceModelUnsupported ->
+                        defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
                     settings.modelName.isNotBlank() -> settings.modelName
                     else -> defaultModel ?: models.firstOrNull()?.id ?: settings.modelName
                 }
@@ -97,7 +111,7 @@ class SettingsViewModel(
                         ?: summarizationModels.firstOrNull()?.id
                         ?: settings.summarizationModelName
                 }
-                val fellBack = providerFellBack
+                val fellBack = providerFellBack || voiceModelUnsupported
                 val stsSupportedReasoningEfforts =
                     models.firstOrNull { it.id == effectiveModelName }?.supportedReasoningEfforts
                 val summarizationSupportedReasoningEfforts =
@@ -562,6 +576,15 @@ class SettingsViewModel(
                     }
                     return
                 }
+                if (!isModelAllowedForRole(_uiState.value, ModelRole.VOICE, selected)) {
+                    _uiState.update {
+                        it.copy(
+                            showModelPicker = false,
+                            validationError = "Selected model is not a supported voice model.",
+                        )
+                    }
+                    return
+                }
                 val supported = supportedEffortsForSelection(
                     modelId = selected,
                     localOptions = _uiState.value.availableModels,
@@ -610,6 +633,15 @@ class SettingsViewModel(
                         it.copy(
                             showSummarizationModelPicker = false,
                             validationError = "Summarization model name cannot be blank.",
+                        )
+                    }
+                    return
+                }
+                if (!isModelAllowedForRole(_uiState.value, ModelRole.SUMMARIZATION, selected)) {
+                    _uiState.update {
+                        it.copy(
+                            showSummarizationModelPicker = false,
+                            validationError = "Selected model is not a supported summarization model.",
                         )
                     }
                     return
@@ -825,6 +857,15 @@ class SettingsViewModel(
                     }
                     return
                 }
+                if (!isModelAllowedForRole(_uiState.value, ModelRole.CHAT_STT, selected)) {
+                    _uiState.update {
+                        it.copy(
+                            showChatSttModelPicker = false,
+                            validationError = "Selected model is not a supported Chat STT model.",
+                        )
+                    }
+                    return
+                }
                 viewModelScope.launch {
                     settingsRepository.updateChatSttModelName(selected)
                     _uiState.update {
@@ -856,6 +897,15 @@ class SettingsViewModel(
                         it.copy(
                             showChatTtsModelPicker = false,
                             validationError = "Chat TTS model name cannot be blank.",
+                        )
+                    }
+                    return
+                }
+                if (!isModelAllowedForRole(_uiState.value, ModelRole.CHAT_TTS, selected)) {
+                    _uiState.update {
+                        it.copy(
+                            showChatTtsModelPicker = false,
+                            validationError = "Selected model is not a supported Chat TTS model.",
                         )
                     }
                     return
@@ -1002,6 +1052,15 @@ class SettingsViewModel(
                         it.copy(
                             showChatAgentModelPicker = false,
                             validationError = "Chat Agent model name cannot be blank.",
+                        )
+                    }
+                    return
+                }
+                if (!isModelAllowedForRole(_uiState.value, ModelRole.CHAT_AGENT, selected)) {
+                    _uiState.update {
+                        it.copy(
+                            showChatAgentModelPicker = false,
+                            validationError = "Selected model is not a supported Chat Agent model.",
                         )
                     }
                     return
@@ -1455,10 +1514,44 @@ class SettingsViewModel(
         return supportedEffortsFor(modelId, localOptions)
     }
 
+    /**
+     * Whether [modelId] may be selected for [role]: it must be in the role's
+     * available (built-in, custom-merged) list, be a custom model for that
+     * role/provider, or appear in the current filtered search results for
+     * that same role/provider. Anything else is rejected so incompatible
+     * models (e.g. a text LLM as voice model) are never persisted.
+     */
+    private fun isModelAllowedForRole(
+        state: SettingsUiState,
+        role: ModelRole,
+        modelId: String,
+    ): Boolean {
+        val available = when (role) {
+            ModelRole.VOICE -> state.availableModels
+            ModelRole.SUMMARIZATION -> state.availableSummarizationModels
+            ModelRole.CHAT_STT -> state.availableChatSttModels
+            ModelRole.CHAT_TTS -> state.availableChatTtsModels
+            ModelRole.CHAT_AGENT -> state.availableChatAgentModels
+        }
+        if (available.any { it.id == modelId }) return true
+        val providerId = providerIdForRole(state, role)
+        if (state.customModels.any {
+                it.role == role && it.providerId == providerId && it.id == modelId
+            }
+        ) {
+            return true
+        }
+        return modelSearchRole == role &&
+            modelSearchProviderId == providerId &&
+            state.modelSearchResults.any { it.id == modelId }
+    }
+
     private fun runModelSearch(role: ModelRole, query: String) {
         modelSearchJob?.cancel()
         val state = _uiState.value
         val providerId = providerIdForRole(state, role)
+        modelSearchRole = role
+        modelSearchProviderId = providerId
         modelSearchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearchingModels = true) }
             val result = providerCatalog.searchModels(

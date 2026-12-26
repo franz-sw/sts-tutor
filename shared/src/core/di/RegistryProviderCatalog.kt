@@ -120,39 +120,44 @@ class RegistryProviderCatalog(
     ): Result<List<ProviderModelOption>> {
         val trimmedQuery = query.trim()
         val local = localModelsFor(providerId, role)
+
+        // VOICE is allowlist-only: the provider's built-in realtime models are
+        // the source of truth (no catalog field marks realtime support, and
+        // chat-audio/music models pass any modality test yet cannot serve the
+        // realtime endpoint). For direct OpenAI/xAI providers the remote
+        // fetch is therefore skipped entirely; on OpenRouter remote entries
+        // may only enrich pricing/reasoning for allowlisted ids (below).
+        if (role == ModelRole.VOICE && providerId != OPENROUTER_PROVIDER_ID) {
+            return Result.success(filterOptions(local, trimmedQuery))
+        }
+
         if (providerId == OPENROUTER_PROVIDER_ID && openRouterCatalogClient != null) {
-            val outputModalities = when (role) {
-                ModelRole.VOICE, ModelRole.CHAT_TTS -> "audio"
-                ModelRole.SUMMARIZATION, ModelRole.CHAT_AGENT -> "text"
-                ModelRole.CHAT_STT -> null
+            val (outputModalities, endpoints) = when (role) {
+                // Fetched only to enrich allowlisted voice models (see above).
+                ModelRole.VOICE -> "audio" to null
+                ModelRole.CHAT_STT -> "transcription" to null
+                // Dedicated speech modality, not generic "audio" (which also
+                // matches chat-completions audio and music models).
+                ModelRole.CHAT_TTS -> "speech" to null
+                ModelRole.SUMMARIZATION, ModelRole.CHAT_AGENT ->
+                    "text" to OpenRouterCatalogEntry.CHAT_COMPLETIONS_ENDPOINT
             }
             val remote = openRouterCatalogClient.fetchModels(
                 query = trimmedQuery.ifEmpty { null },
                 outputModalities = outputModalities,
+                endpoints = endpoints,
             )
             if (remote.isSuccess) {
-                val remoteOptions = remote.getOrThrow().map { entry ->
-                    val (efforts, mandatory) = reasoningSupportFor(entry)
-                    ProviderModelOption(
-                        id = entry.id,
-                        displayName = entry.name,
-                        pricing = entry.pricing.takeIf { it.hasAnyRate } ?: BuiltInModelRates.lookup(entry.id),
-                        supportedReasoningEfforts = efforts,
-                        reasoningMandatory = mandatory,
-                    )
-                }
+                val remoteOptions = remote.getOrThrow()
+                    .filter { it.isOfferedForRole(role, local) }
+                    .map { entry -> entry.toModelOption() }
                 return Result.success(mergeAndFilter(local = local, remote = remoteOptions, query = trimmedQuery))
             }
-            val cachedOptions = openRouterCatalogClient.searchCached(trimmedQuery).map { entry ->
-                val (efforts, mandatory) = reasoningSupportFor(entry)
-                ProviderModelOption(
-                    id = entry.id,
-                    displayName = entry.name,
-                    pricing = entry.pricing.takeIf { it.hasAnyRate } ?: BuiltInModelRates.lookup(entry.id),
-                    supportedReasoningEfforts = efforts,
-                    reasoningMandatory = mandatory,
-                )
-            }
+            // Same per-role predicate as the live path (searchCached), plus the
+            // voice allowlist, so the offline fallback cannot leak models.
+            val cachedOptions = openRouterCatalogClient.searchCached(trimmedQuery, role)
+                .filter { it.isOfferedForRole(role, local) }
+                .map { entry -> entry.toModelOption() }
             return Result.success(mergeAndFilter(local = local, remote = cachedOptions, query = trimmedQuery))
         }
 
@@ -165,11 +170,74 @@ class RegistryProviderCatalog(
         if (modelsUrl != null && httpClient != null && !apiKey.isNullOrBlank()) {
             val remote = fetchOpenAiStyleModels(modelsUrl, apiKey)
             if (remote.isSuccess) {
-                return Result.success(mergeAndFilter(local = local, remote = remote.getOrThrow(), query = trimmedQuery))
+                // /v1/models carries no capability metadata, so text roles
+                // exclude known non-chat families by id pattern (VOICE never
+                // reaches this path — see the allowlist return above).
+                val remoteOptions = remote.getOrThrow().filter { option ->
+                    !isTextRole(role) || !isNonChatModelId(option.id)
+                }
+                return Result.success(mergeAndFilter(local = local, remote = remoteOptions, query = trimmedQuery))
             }
         }
 
         return Result.success(filterOptions(local, trimmedQuery))
+    }
+
+    /**
+     * Whether a catalog [entry] may be offered for [role]: voice entries must
+     * be on the provider allowlist ([local] ids), other roles must prove the
+     * role's capability via modality/endpoint metadata, and text roles
+     * additionally drop known non-chat ids. OpenRouter forwards only the
+     * matched provider's `provider.options`, so speech models from other
+     * vendors tolerate the hardcoded ElevenLabs TTS options and the full
+     * `speech` set is kept for CHAT_TTS.
+     */
+    private fun OpenRouterCatalogEntry.isOfferedForRole(
+        role: ModelRole,
+        local: List<ProviderModelOption>,
+    ): Boolean = when (role) {
+        ModelRole.VOICE -> local.any { it.id == id }
+        else -> supportsRole(role) && (!isTextRole(role) || !isNonChatModelId(id))
+    }
+
+    private fun OpenRouterCatalogEntry.toModelOption(): ProviderModelOption {
+        val (efforts, mandatory) = reasoningSupportFor(this)
+        return ProviderModelOption(
+            id = id,
+            displayName = name,
+            pricing = pricing.takeIf { it.hasAnyRate } ?: BuiltInModelRates.lookup(id),
+            supportedReasoningEfforts = efforts,
+            reasoningMandatory = mandatory,
+        )
+    }
+
+    private fun isTextRole(role: ModelRole): Boolean =
+        role == ModelRole.SUMMARIZATION || role == ModelRole.CHAT_AGENT
+
+    /**
+     * Id patterns for models that cannot serve chat-completions text calls
+     * (realtime voice, embeddings, rerank, transcription, TTS, image and
+     * audio-chat models), used where the provider exposes no capability
+     * metadata (direct OpenAI/xAI `/v1/models`) and as a second layer on
+     * OpenRouter text results.
+     */
+    private fun isNonChatModelId(modelId: String): Boolean {
+        val normalized = modelId.trim().lowercase()
+        return normalized.contains("realtime") ||
+            normalized.contains("grok-voice") ||
+            normalized.contains("gpt-audio") ||
+            normalized.contains("embedding") ||
+            normalized.contains("rerank") ||
+            normalized.contains("whisper") ||
+            normalized.contains("scribe") ||
+            normalized.contains("transcri") ||
+            normalized.contains("tts-") ||
+            normalized.startsWith("tts") ||
+            normalized.contains("dall-e") ||
+            normalized.contains("gpt-image") ||
+            normalized.contains("imagen") ||
+            normalized.contains("stable-diffusion") ||
+            normalized.contains("sdxl")
     }
 
     private suspend fun fetchOpenAiStyleModels(

@@ -332,6 +332,28 @@ class SettingsViewModelTest {
 
         override fun defaultProviderId(): String? = providers.firstOrNull()?.id
 
+        // Models only discoverable via search (not in any built-in list); used
+        // to verify searched models remain selectable for their role.
+        var extraSearchModels: List<ProviderModelOption> = emptyList()
+
+        override suspend fun searchModels(
+            providerId: String,
+            role: ModelRole,
+            query: String,
+        ): Result<List<ProviderModelOption>> {
+            val merged = (localModelsFor(providerId, role) + extraSearchModels).distinctBy { it.id }
+            val normalized = query.trim().lowercase()
+            val filtered = if (normalized.isEmpty()) {
+                merged
+            } else {
+                merged.filter {
+                    it.id.lowercase().contains(normalized) ||
+                        it.displayName.lowercase().contains(normalized)
+                }
+            }
+            return Result.success(filtered)
+        }
+
         override fun availableChatSttProviders(): List<ProviderOption> = listOf(
             ProviderOption(id = "openrouter", displayName = "OpenRouter"),
         )
@@ -498,9 +520,9 @@ class SettingsViewModelTest {
         assertNotNull(viewModel.uiState.value.validationError)
         assertEquals(AppSettings.DEFAULT_MODEL_NAME, viewModel.uiState.value.modelName)
 
-        viewModel.onAction(SettingsAction.SelectModel("searched/custom-voice-model"))
-        assertEquals("searched/custom-voice-model", viewModel.uiState.value.modelName)
-        assertEquals("searched/custom-voice-model", repository.currentSettings().modelName)
+        viewModel.onAction(SettingsAction.SelectModel("grok-voice-latest"))
+        assertEquals("grok-voice-latest", viewModel.uiState.value.modelName)
+        assertEquals("grok-voice-latest", repository.currentSettings().modelName)
 
         viewModel.onAction(SettingsAction.SelectProvider("   "))
         assertNotNull(viewModel.uiState.value.validationError)
@@ -645,18 +667,124 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun searchedOrCustomModelWithKnownProviderIsPreserved() = runTest {
+    fun persistedUnsupportedVoiceModelResetsToProviderDefaultOnLoad() = runTest {
+        // A text LLM persisted as the voice model (possible before role
+        // filtering existed) is not in the provider's realtime allowlist.
         val repository = FakeSettingsRepository(
             initial = AppSettings(
                 providerId = "grok_voice",
-                modelName = "grok-voice-custom",
+                modelName = "grok-4.7",
             ),
         )
         val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
 
         val state = viewModel.uiState.value
         assertEquals("grok_voice", state.providerId)
-        assertEquals("grok-voice-custom", state.modelName)
+        assertEquals("grok-voice-3.0", state.modelName)
+    }
+
+    @Test
+    fun customVoiceModelWithKnownProviderIsPreservedOnLoad() = runTest {
+        val repository = FakeSettingsRepository(
+            initial = AppSettings(
+                providerId = "grok_voice",
+                modelName = "custom/voice-beta",
+            ),
+        )
+        repository.saveCustomModel(
+            CustomModel(
+                id = "custom/voice-beta",
+                displayName = "Custom Voice Beta",
+                providerId = "grok_voice",
+                role = ModelRole.VOICE,
+            ),
+        )
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        val state = viewModel.uiState.value
+        assertEquals("grok_voice", state.providerId)
+        assertEquals("custom/voice-beta", state.modelName)
+    }
+
+    @Test
+    fun unsupportedModelSelectionsAreRejectedForEveryRole() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        // A text LLM is not a voice model.
+        viewModel.onAction(SettingsAction.SelectModel("grok-4.7"))
+        var state = viewModel.uiState.value
+        assertNotNull(state.validationError)
+        assertTrue(state.validationError.orEmpty().contains("not a supported voice model"))
+        assertEquals(AppSettings.DEFAULT_MODEL_NAME, state.modelName)
+        assertEquals(AppSettings.DEFAULT_MODEL_NAME, repository.currentSettings().modelName)
+
+        // A text LLM is not a Chat STT or Chat TTS model.
+        viewModel.onAction(SettingsAction.SelectChatSttModel("grok-4.7"))
+        state = viewModel.uiState.value
+        assertNotNull(state.validationError)
+        assertTrue(state.validationError.orEmpty().contains("not a supported Chat STT model"))
+        assertEquals(AppSettings.DEFAULT_CHAT_STT_MODEL_NAME, state.chatSttModelName)
+        assertEquals(AppSettings.DEFAULT_CHAT_STT_MODEL_NAME, repository.currentSettings().chatSttModelName)
+
+        viewModel.onAction(SettingsAction.SelectChatTtsModel("grok-4.7"))
+        state = viewModel.uiState.value
+        assertNotNull(state.validationError)
+        assertTrue(state.validationError.orEmpty().contains("not a supported Chat TTS model"))
+        assertEquals(AppSettings.DEFAULT_CHAT_TTS_MODEL_NAME, state.chatTtsModelName)
+        assertEquals(AppSettings.DEFAULT_CHAT_TTS_MODEL_NAME, repository.currentSettings().chatTtsModelName)
+
+        // A voice model is not a summarization or chat-agent model.
+        viewModel.onAction(SettingsAction.SelectSummarizationModel("grok-voice-3.0"))
+        state = viewModel.uiState.value
+        assertNotNull(state.validationError)
+        assertTrue(state.validationError.orEmpty().contains("not a supported summarization model"))
+        assertEquals(AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME, state.summarizationModelName)
+        assertEquals(
+            AppSettings.DEFAULT_SUMMARIZATION_MODEL_NAME,
+            repository.currentSettings().summarizationModelName,
+        )
+
+        viewModel.onAction(SettingsAction.SelectChatAgentModel("elevenlabs/scribe-v3"))
+        state = viewModel.uiState.value
+        assertNotNull(state.validationError)
+        assertTrue(state.validationError.orEmpty().contains("not a supported Chat Agent model"))
+        assertEquals(AppSettings.DEFAULT_CHAT_AGENT_MODEL_NAME, state.chatAgentModelName)
+        assertEquals(AppSettings.DEFAULT_CHAT_AGENT_MODEL_NAME, repository.currentSettings().chatAgentModelName)
+    }
+
+    @Test
+    fun searchedAndCustomModelsRemainSelectableForTheirRole() = runTest {
+        val repository = FakeSettingsRepository()
+        val catalog = FakeProviderCatalog().apply {
+            extraSearchModels = listOf(
+                ProviderModelOption(id = "searched/text-1", displayName = "Searched Text 1"),
+            )
+        }
+        val viewModel = SettingsViewModel(repository, catalog)
+
+        // A searched text model appears in the picker results and can be
+        // selected for summarization (remote discovery is legitimate there).
+        viewModel.onAction(SettingsAction.OpenSummarizationModelPicker)
+        assertTrue(viewModel.uiState.value.modelSearchResults.any { it.id == "searched/text-1" })
+        viewModel.onAction(SettingsAction.SelectSummarizationModel("searched/text-1"))
+        assertEquals("searched/text-1", viewModel.uiState.value.summarizationModelName)
+        assertEquals("searched/text-1", repository.currentSettings().summarizationModelName)
+        assertNull(viewModel.uiState.value.validationError)
+
+        // A custom model for the role/provider can likewise be selected.
+        repository.saveCustomModel(
+            CustomModel(
+                id = "custom/voice-gamma",
+                displayName = "Custom Voice Gamma",
+                providerId = "grok_voice",
+                role = ModelRole.VOICE,
+            ),
+        )
+        viewModel.onAction(SettingsAction.SelectModel("custom/voice-gamma"))
+        assertEquals("custom/voice-gamma", viewModel.uiState.value.modelName)
+        assertEquals("custom/voice-gamma", repository.currentSettings().modelName)
+        assertNull(viewModel.uiState.value.validationError)
     }
 
     @Test
