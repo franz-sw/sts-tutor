@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.chat.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -34,6 +35,7 @@ class ChatTurnOrchestratorTest {
         ),
     ) : ChatAgentProvider {
         var calls = 0
+        var lastReasoningEffort: ReasoningEffort? = null
         override suspend fun generateTurn(
             providerId: String,
             systemPrompt: String,
@@ -41,8 +43,10 @@ class ChatTurnOrchestratorTest {
             userMessage: String,
             model: String,
             apiKey: String,
+            reasoningEffort: ReasoningEffort,
         ): Result<ChatAgentResponse> {
             calls++
+            lastReasoningEffort = reasoningEffort
             return result
         }
     }
@@ -116,7 +120,7 @@ class ChatTurnOrchestratorTest {
         override fun cleanupEphemeralAudio() = Unit
     }
 
-    private fun readySettings() = ChatSettings(
+    private fun readySettings(agentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO) = ChatSettings(
         targetLanguage = "hu",
         userLanguage = "de",
         cefrLevelCode = "B1",
@@ -135,6 +139,7 @@ class ChatTurnOrchestratorTest {
         saveSessionPermanently = true,
         additionalSystemPrompt = "",
         isReadyForChat = true,
+        agentReasoningEffort = agentReasoningEffort,
     )
 
     @Test
@@ -193,7 +198,7 @@ class ChatTurnOrchestratorTest {
             userMessageId = "u1",
             agentMessageId = "a1",
             userText = "Jó napot!",
-            settings = readySettings(),
+            settings = readySettings(agentReasoningEffort = ReasoningEffort.LOW),
             onStageChanged = {},
             onUserMessageCreated = {},
         )
@@ -201,6 +206,7 @@ class ChatTurnOrchestratorTest {
         assertTrue(result.isSuccess)
         assertEquals(0, stt.calls)
         assertEquals(1, agent.calls)
+        assertEquals(ReasoningEffort.LOW, agent.lastReasoningEffort)
         assertEquals(1, tts.calls)
         assertEquals(0, vocab.fetchCalls)
         assertTrue(vocab.addedWords.isEmpty())
@@ -262,6 +268,7 @@ class ChatTurnOrchestratorTest {
                 userMessage: String,
                 model: String,
                 apiKey: String,
+                reasoningEffort: ReasoningEffort,
             ) = Result.success(
                 ChatAgentResponse(
                     reply = "Rendben!",

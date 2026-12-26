@@ -20,6 +20,7 @@ import de.franzsw.ststutor.chat.domain.ChatVocabularyPort
 import de.franzsw.ststutor.chat.domain.RecordedAudioClip
 import de.franzsw.ststutor.chat.domain.SpeechToTextProvider
 import de.franzsw.ststutor.chat.domain.TextToSpeechProvider
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.presentation.platform.ToastDuration
 import de.franzsw.ststutor.core.presentation.platform.ToastManager
 import de.franzsw.ststutor.core.presentation.platform.ToastMessage
@@ -166,7 +167,7 @@ class ChatViewModelTest {
                     Result.success("Szia!")
             },
             agentProvider = object : ChatAgentProvider {
-                override suspend fun generateTurn(providerId: String, systemPrompt: String, history: List<ChatHistoryMessage>, userMessage: String, model: String, apiKey: String) =
+                override suspend fun generateTurn(providerId: String, systemPrompt: String, history: List<ChatHistoryMessage>, userMessage: String, model: String, apiKey: String, reasoningEffort: ReasoningEffort) =
                     Result.success(ChatAgentResponse(reply = "Szia! Hogy vagy?", corrections = emptyList()))
             },
             ttsProvider = object : TextToSpeechProvider {
@@ -281,6 +282,7 @@ class ChatViewModelTest {
                     userMessage: String,
                     model: String,
                     apiKey: String,
+                    reasoningEffort: ReasoningEffort,
                 ) = Result.success(
                     ChatAgentResponse(
                         reply = "Szia!",
@@ -352,7 +354,7 @@ class ChatViewModelTest {
                     Result.success("Szia")
             },
             agentProvider = object : ChatAgentProvider {
-                override suspend fun generateTurn(providerId: String, systemPrompt: String, history: List<ChatHistoryMessage>, userMessage: String, model: String, apiKey: String) =
+                override suspend fun generateTurn(providerId: String, systemPrompt: String, history: List<ChatHistoryMessage>, userMessage: String, model: String, apiKey: String, reasoningEffort: ReasoningEffort) =
                     Result.failure<ChatAgentResponse>(IllegalStateException("Agent unreachable"))
             },
             ttsProvider = object : TextToSpeechProvider {

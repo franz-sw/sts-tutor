@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.settings.domain.ModelRole
 import de.franzsw.ststutor.settings.domain.ProviderModelOption
 import kotlinx.coroutines.flow.collectLatest
@@ -90,6 +91,9 @@ fun SettingsSetupScreen(
     ChatTtsModelPickerDialog(state = state, onAction = onAction)
     ChatAgentProviderPickerDialog(state = state, onAction = onAction)
     ChatAgentModelPickerDialog(state = state, onAction = onAction)
+    StsReasoningEffortPickerDialog(state = state, onAction = onAction)
+    SummarizationReasoningEffortPickerDialog(state = state, onAction = onAction)
+    ChatAgentReasoningEffortPickerDialog(state = state, onAction = onAction)
     AddCustomModelDialog(state = state, onAction = onAction)
 }
 
@@ -189,9 +193,15 @@ internal fun SettingsSetupContent(
                 ?.displayName
                 ?: state.modelName
             PickerSelectorRow(
-                label = "Model",
+                label = "STS Model",
                 selectedValue = selectedModelLabel,
                 onClick = { onAction(SettingsAction.OpenModelPicker) },
+            )
+            ReasoningEffortPickerRow(
+                label = "STS Reasoning Effort",
+                effort = state.stsReasoningEffort,
+                supportedEfforts = state.stsSupportedReasoningEfforts,
+                onClick = { onAction(SettingsAction.OpenStsReasoningEffortPicker) },
             )
 
             val selectedSummarizationModelLabel = state.availableSummarizationModels
@@ -202,6 +212,12 @@ internal fun SettingsSetupContent(
                 label = "Summarization Model",
                 selectedValue = selectedSummarizationModelLabel,
                 onClick = { onAction(SettingsAction.OpenSummarizationModelPicker) },
+            )
+            ReasoningEffortPickerRow(
+                label = "Summarization Reasoning Effort",
+                effort = state.summarizationReasoningEffort,
+                supportedEfforts = state.summarizationSupportedReasoningEfforts,
+                onClick = { onAction(SettingsAction.OpenSummarizationReasoningEffortPicker) },
             )
         }
     }
@@ -360,6 +376,12 @@ private fun ChatSetupSection(
                 label = "Chat Agent Model",
                 selectedValue = selectedAgentModelLabel,
                 onClick = { onAction(SettingsAction.OpenChatAgentModelPicker) },
+            )
+            ReasoningEffortPickerRow(
+                label = "Chat Agent Reasoning Effort",
+                effort = state.chatAgentReasoningEffort,
+                supportedEfforts = state.chatAgentSupportedReasoningEfforts,
+                onClick = { onAction(SettingsAction.OpenChatAgentReasoningEffortPicker) },
             )
 
             Row(
@@ -563,9 +585,11 @@ private fun PickerSelectorRow(
     selectedValue: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     OutlinedCard(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -587,17 +611,131 @@ private fun PickerSelectorRow(
                 Text(
                     text = selectedValue,
                     style = MaterialTheme.typography.bodyLarge,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     fontWeight = FontWeight.Medium,
                 )
             }
-            Text(
-                text = "Change",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (enabled) {
+                Text(
+                    text = "Change",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ReasoningEffortPickerRow(
+    label: String,
+    effort: ReasoningEffort,
+    supportedEfforts: Set<ReasoningEffort>,
+    onClick: () -> Unit,
+) {
+    val enabled = supportedEfforts.isNotEmpty()
+    PickerSelectorRow(
+        label = label,
+        selectedValue = if (enabled) effort.label else "Unsupported",
+        onClick = onClick,
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun ReasoningEffortPickerDialog(
+    title: String,
+    supportedEfforts: Set<ReasoningEffort>,
+    selectedEffort: ReasoningEffort,
+    onSelect: (ReasoningEffort) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = listOf(ReasoningEffort.AUTO) +
+        ReasoningEffort.entries.filter { it != ReasoningEffort.AUTO && it in supportedEfforts }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEach { option ->
+                    val selected = selectedEffort == option
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelect(option) },
+                        )
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun StsReasoningEffortPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showStsReasoningEffortPicker) return
+    ReasoningEffortPickerDialog(
+        title = "Select STS Reasoning Effort",
+        supportedEfforts = state.stsSupportedReasoningEfforts,
+        selectedEffort = state.stsReasoningEffort,
+        onSelect = { onAction(SettingsAction.SelectStsReasoningEffort(it)) },
+        onDismiss = { onAction(SettingsAction.DismissStsReasoningEffortPicker) },
+    )
+}
+
+@Composable
+internal fun SummarizationReasoningEffortPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showSummarizationReasoningEffortPicker) return
+    ReasoningEffortPickerDialog(
+        title = "Select Summarization Reasoning Effort",
+        supportedEfforts = state.summarizationSupportedReasoningEfforts,
+        selectedEffort = state.summarizationReasoningEffort,
+        onSelect = { onAction(SettingsAction.SelectSummarizationReasoningEffort(it)) },
+        onDismiss = { onAction(SettingsAction.DismissSummarizationReasoningEffortPicker) },
+    )
+}
+
+@Composable
+internal fun ChatAgentReasoningEffortPickerDialog(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+) {
+    if (!state.showChatAgentReasoningEffortPicker) return
+    ReasoningEffortPickerDialog(
+        title = "Select Chat Agent Reasoning Effort",
+        supportedEfforts = state.chatAgentSupportedReasoningEfforts,
+        selectedEffort = state.chatAgentReasoningEffort,
+        onSelect = { onAction(SettingsAction.SelectChatAgentReasoningEffort(it)) },
+        onDismiss = { onAction(SettingsAction.DismissChatAgentReasoningEffortPicker) },
+    )
 }
 
 @Composable

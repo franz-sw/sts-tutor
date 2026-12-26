@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.presentation
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.presentation.platform.ToastDuration
 import de.franzsw.ststutor.core.presentation.platform.ToastManager
 import de.franzsw.ststutor.core.presentation.platform.ToastMessage
@@ -408,6 +409,7 @@ class LiveTutorViewModelTest {
                 modelName: String,
                 apiKey: String,
                 summarizationSystemPrompt: String,
+                reasoningEffort: ReasoningEffort,
             ): Result<SessionSummaryContent> = pendingResponse!!.await()
         }
         val viewModel = createViewModel(
@@ -510,9 +512,12 @@ class LiveTutorViewModelTest {
 
     @Test
     fun liveSessionUsageAndSummaryUsageUpdateUiState() = runTest {
-        val settingsFlow = MutableStateFlow(defaultSettings())
+        val settingsFlow = MutableStateFlow(
+            defaultSettings(summarizationReasoningEffort = ReasoningEffort.MINIMAL),
+        )
         val provider = FakeSpeechToSpeechProvider(id = "grok_voice")
         val audio = FakeAudioController()
+        var summarizerEffort: ReasoningEffort? = null
         val summarizer = object : SessionSummarizer {
             override suspend fun summarize(
                 transcript: List<TranscriptTurn>,
@@ -521,17 +526,21 @@ class LiveTutorViewModelTest {
                 modelName: String,
                 apiKey: String,
                 summarizationSystemPrompt: String,
-            ) = Result.success(
-                SessionSummaryContent(
-                    topic = "Coffee",
-                    summary = "Ordered coffee.",
-                    usage = de.franzsw.ststutor.core.usage.domain.UsageMetrics(
-                        inputTokens = 1000L,
-                        outputTokens = 240L,
-                        costUsd = 0.0021,
+                reasoningEffort: ReasoningEffort,
+            ): Result<SessionSummaryContent> {
+                summarizerEffort = reasoningEffort
+                return Result.success(
+                    SessionSummaryContent(
+                        topic = "Coffee",
+                        summary = "Ordered coffee.",
+                        usage = de.franzsw.ststutor.core.usage.domain.UsageMetrics(
+                            inputTokens = 1000L,
+                            outputTokens = 240L,
+                            costUsd = 0.0021,
+                        ),
                     ),
-                ),
-            )
+                )
+            }
         }
         val summaryRepository = FakeSessionSummaryRepository()
         val viewModel = createViewModel(
@@ -566,6 +575,7 @@ class LiveTutorViewModelTest {
         advanceUntilIdle()
 
         val summaryUsage = viewModel.uiState.value.lastSummaryUsage!!
+        assertEquals(ReasoningEffort.MINIMAL, summarizerEffort)
         assertEquals(1240L, summaryUsage.totalTokens)
         assertEquals(0.0021, summaryUsage.costUsd, 1e-9)
 
@@ -652,6 +662,7 @@ class LiveTutorViewModelTest {
         cefrLevelCode: String = "B2",
         modelName: String = "grok-voice-3.0",
         apiKey: String? = "test-api-key",
+        summarizationReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
     ): TutorSessionSettings = TutorSessionSettings(
         targetLanguage = targetLanguage,
         userLanguage = "en",
@@ -659,6 +670,7 @@ class LiveTutorViewModelTest {
         providerId = "grok_voice",
         modelName = modelName,
         apiKey = apiKey,
+        summarizationReasoningEffort = summarizationReasoningEffort,
     )
 
     private class FakeAudioController : AudioController {

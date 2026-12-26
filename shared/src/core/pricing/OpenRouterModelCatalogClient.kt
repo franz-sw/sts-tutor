@@ -76,6 +76,9 @@ class OpenRouterModelCatalogClient(
     suspend fun getCachedPricing(modelId: String): ModelPricing? =
         cache.getCachedModels().firstOrNull { it.id == modelId.trim() }?.pricing
 
+    suspend fun getCachedReasoningEfforts(modelId: String): Set<ReasoningEffort>? =
+        cache.getCachedModels().firstOrNull { it.id == modelId.trim() }?.resolvedReasoningEfforts()
+
     suspend fun searchCached(query: String): List<OpenRouterCatalogEntry> {
         val normalized = query.trim().lowercase()
         val cached = cache.getCachedModels()

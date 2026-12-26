@@ -1,6 +1,9 @@
 package de.franzsw.ststutor.chat.data
 
 import de.franzsw.ststutor.chat.domain.ChatAgentProvider
+import de.franzsw.ststutor.core.domain.ReasoningEffort
+import de.franzsw.ststutor.core.pricing.BuiltInReasoningSupport
+import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
 import de.franzsw.ststutor.chat.domain.ChatAgentResponse
 import de.franzsw.ststutor.chat.domain.ChatHistoryMessage
 import de.franzsw.ststutor.chat.domain.ChatMessageRole
@@ -22,7 +25,11 @@ import kotlinx.serialization.json.Json
 
 class OpenAiCompatibleChatAgentProvider(
     private val httpClient: HttpClient,
-    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val json: Json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    },
+    private val catalogClient: OpenRouterModelCatalogClient? = null,
 ) : ChatAgentProvider {
 
     override suspend fun generateTurn(
@@ -32,6 +39,7 @@ class OpenAiCompatibleChatAgentProvider(
         userMessage: String,
         model: String,
         apiKey: String,
+        reasoningEffort: ReasoningEffort,
     ): Result<ChatAgentResponse> {
         if (userMessage.isBlank()) {
             return Result.failure(IllegalArgumentException("User message cannot be blank."))
@@ -61,10 +69,19 @@ class OpenAiCompatibleChatAgentProvider(
             add(CompletionMessage(role = "user", content = userMessage.trim()))
         }
 
+        val trimmedModel = model.trim()
+        val sentEffort = resolveSentEffort(providerId, trimmedModel, reasoningEffort)
+        val isOpenRouter = providerId.trim() == OPENROUTER_PROVIDER_ID
         val payload = CompletionRequest(
-            model = model.trim(),
-            temperature = 0.4,
+            model = trimmedModel,
+            temperature = if (sentEffort == null) DEFAULT_TEMPERATURE else null,
             messages = messages,
+            reasoningEffort = if (sentEffort != null && !isOpenRouter) sentEffort.wireName else null,
+            reasoning = if (sentEffort != null && isOpenRouter) {
+                ReasoningRequest(effort = sentEffort.wireName, exclude = true)
+            } else {
+                null
+            },
         )
 
         return try {
@@ -163,15 +180,46 @@ class OpenAiCompatibleChatAgentProvider(
         when (providerId.trim()) {
             "grok_voice" -> "https://api.x.ai/v1/chat/completions"
             "openai_realtime" -> "https://api.openai.com/v1/chat/completions"
-            "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
+            OPENROUTER_PROVIDER_ID -> "https://openrouter.ai/api/v1/chat/completions"
             else -> null
         }
+
+    /**
+     * Returns the effort to send, or null when it must be omitted: `Auto`
+     * always omits, and an explicit effort unsupported by the selected model
+     * is omitted client-side rather than sent (OpenRouter cached catalog
+     * metadata wins for OpenRouter models, then the built-in table).
+     */
+    private suspend fun resolveSentEffort(
+        providerId: String,
+        model: String,
+        effort: ReasoningEffort,
+    ): ReasoningEffort? {
+        if (effort == ReasoningEffort.AUTO) return null
+        val cached = if (providerId.trim() == OPENROUTER_PROVIDER_ID) {
+            catalogClient?.getCachedReasoningEfforts(model)
+        } else {
+            null
+        }
+        val supported = cached?.takeIf { it.isNotEmpty() }
+            ?: BuiltInReasoningSupport.supportedEfforts(model)
+        return effort.takeIf { it in supported }
+    }
 
     @Serializable
     private data class CompletionRequest(
         val model: String,
-        val temperature: Double,
+        val temperature: Double? = null,
         val messages: List<CompletionMessage>,
+        @SerialName("reasoning_effort")
+        val reasoningEffort: String? = null,
+        val reasoning: ReasoningRequest? = null,
+    )
+
+    @Serializable
+    private data class ReasoningRequest(
+        val effort: String,
+        val exclude: Boolean,
     )
 
     @Serializable
@@ -219,4 +267,9 @@ class OpenAiCompatibleChatAgentProvider(
         val term: String = "",
         val contextNote: String? = null,
     )
+
+    private companion object {
+        const val DEFAULT_TEMPERATURE = 0.4
+        const val OPENROUTER_PROVIDER_ID = "openrouter"
+    }
 }

@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
@@ -35,6 +36,12 @@ internal data class OpenAiSessionConfig(
     @SerialName("input_audio_transcription")
     val inputAudioTranscription: OpenAiInputAudioTranscriptionConfig = OpenAiInputAudioTranscriptionConfig(),
     val tools: List<OpenAiToolDefinition> = emptyList(),
+    val reasoning: OpenAiReasoningConfig? = null,
+)
+
+@Serializable
+internal data class OpenAiReasoningConfig(
+    val effort: String,
 )
 
 @Serializable
@@ -336,8 +343,20 @@ internal fun VoiceSessionConfig.toOpenAiSessionUpdateEvent(): OpenAiSessionUpdat
                 ),
             ),
             tools = tools.map { it.toOpenAiToolDefinition() },
+            reasoning = reasoningEffort.toOpenAiReasoningConfig(),
         ),
     )
+}
+
+/**
+ * OpenAI Realtime accepts `"minimal"`…`"xhigh"` and has no reasoning-off
+ * value: explicit efforts pass through by wire name, while
+ * [ReasoningEffort.NONE] and [ReasoningEffort.AUTO] omit the field so the
+ * server default (`"low"`) applies.
+ */
+internal fun ReasoningEffort.toOpenAiReasoningConfig(): OpenAiReasoningConfig? = when (this) {
+    ReasoningEffort.AUTO, ReasoningEffort.NONE -> null
+    else -> OpenAiReasoningConfig(effort = wireName)
 }
 
 internal fun AudioFormat.toOpenAiAudioFormat(): OpenAiAudioFormat = when (encoding) {

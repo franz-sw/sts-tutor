@@ -1,16 +1,22 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.livetutor.domain.TranscriptRole
 import de.franzsw.ststutor.livetutor.domain.TranscriptTurn
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenAiCompatibleSessionSummarizerTest {
@@ -54,6 +60,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = GrokVoiceProvider.PROVIDER_ID,
             modelName = "grok-4.7",
             apiKey = "xai-key-123",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isSuccess)
@@ -95,6 +102,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = OpenAiVoiceProvider.PROVIDER_ID,
             modelName = "gpt-5.4-mini",
             apiKey = "sk-openai-123",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isSuccess)
@@ -122,6 +130,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = GrokVoiceProvider.PROVIDER_ID,
             modelName = "grok-4.7",
             apiKey = "bad-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isFailure)
@@ -146,6 +155,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = OpenAiVoiceProvider.PROVIDER_ID,
             modelName = "gpt-5.4-mini",
             apiKey = "sk-test",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isFailure)
@@ -182,6 +192,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = GrokVoiceProvider.PROVIDER_ID,
             modelName = "grok-4.7",
             apiKey = "xai-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isFailure)
@@ -232,6 +243,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = GrokVoiceProvider.PROVIDER_ID,
             modelName = "grok-4.7",
             apiKey = "xai-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isFailure)
@@ -282,6 +294,7 @@ class OpenAiCompatibleSessionSummarizerTest {
             providerId = "openrouter",
             modelName = "openai/gpt-5.4-mini",
             apiKey = "or-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isSuccess)
@@ -293,5 +306,70 @@ class OpenAiCompatibleSessionSummarizerTest {
         assertEquals(1, recorded.size)
         assertEquals(de.franzsw.ststutor.core.usage.domain.UsageCategory.SUMMARIZATION, recorded.single().first)
         assertEquals("openai/gpt-5.4-mini", recorded.single().second)
+    }
+
+    private suspend fun capturePayload(
+        providerId: String,
+        modelName: String,
+        reasoningEffort: ReasoningEffort,
+    ): kotlinx.serialization.json.JsonObject {
+        var body = ""
+        val engine = MockEngine { request ->
+            body = request.body.toByteArray().decodeToString()
+            respond(
+                content = """{"choices":[{"message":{"role":"assistant","content":"{\"topic\":\"Cafe\",\"summary\":\"Ordered coffee.\"}"}}]}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val summarizer = OpenAiCompatibleSessionSummarizer(httpClient = HttpClient(engine))
+        val result = summarizer.summarize(
+            transcript = sampleTranscript,
+            targetLanguage = "es",
+            providerId = providerId,
+            modelName = modelName,
+            apiKey = "test-key",
+            reasoningEffort = reasoningEffort,
+        )
+        assertTrue(result.isSuccess)
+        return Json.parseToJsonElement(body).jsonObject
+    }
+
+    @Test
+    fun explicitEffortSendsReasoningEffortAndOmitsTemperature() = runTest {
+        val sent = capturePayload("openai_realtime", "gpt-5.4", ReasoningEffort.LOW)
+
+        assertEquals("low", sent["reasoning_effort"]?.jsonPrimitive?.content)
+        assertFalse("temperature" in sent)
+        assertFalse("reasoning" in sent)
+    }
+
+    @Test
+    fun autoEffortOmitsReasoningFieldAndKeepsTemperature() = runTest {
+        val sent = capturePayload("grok_voice", "grok-4.7", ReasoningEffort.AUTO)
+
+        assertFalse("reasoning_effort" in sent)
+        assertFalse("reasoning" in sent)
+        assertEquals(0.3, sent["temperature"]?.jsonPrimitive?.content?.toDoubleOrNull()!!, 1e-9)
+    }
+
+    @Test
+    fun unsupportedEffortIsOmittedAndSummaryStillGenerated() = runTest {
+        val sent = capturePayload("grok_voice", "grok-4.20-non-reasoning", ReasoningEffort.HIGH)
+
+        assertFalse("reasoning_effort" in sent)
+        assertFalse("reasoning" in sent)
+        assertEquals(0.3, sent["temperature"]?.jsonPrimitive?.content?.toDoubleOrNull()!!, 1e-9)
+    }
+
+    @Test
+    fun openRouterExplicitEffortSendsReasoningObjectAndOmitsTemperature() = runTest {
+        val sent = capturePayload("openrouter", "openai/gpt-5.4-mini", ReasoningEffort.MEDIUM)
+
+        val reasoning = sent["reasoning"]?.jsonObject
+        assertEquals("medium", reasoning?.get("effort")?.jsonPrimitive?.content)
+        assertEquals(true, reasoning?.get("exclude")?.jsonPrimitive?.content?.toBooleanStrictOrNull())
+        assertFalse("reasoning_effort" in sent)
+        assertFalse("temperature" in sent)
     }
 }

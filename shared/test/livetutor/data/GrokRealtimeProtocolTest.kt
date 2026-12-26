@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
 import de.franzsw.ststutor.livetutor.domain.TranscriptRole
@@ -162,6 +163,54 @@ class GrokRealtimeProtocolTest {
         val session = grokJson.parseToJsonElement(encoded).jsonObject["session"]!!.jsonObject
 
         assertFalse(session.containsKey("voice"))
+    }
+
+    @Test
+    fun mapsReasoningEffortOntoGrokBinaryScale() {
+        fun sessionFor(effort: ReasoningEffort) = grokJson.parseToJsonElement(
+            grokJson.encodeToString(
+                VoiceSessionConfig(
+                    modelName = "grok-voice-3.0",
+                    apiKey = "xai-test-key",
+                    systemInstructions = "Tutor",
+                    reasoningEffort = effort,
+                ).toGrokSessionUpdateEvent(),
+            ),
+        ).jsonObject["session"]!!.jsonObject
+
+        // Auto (and the default) omits the field so the server default applies.
+        assertFalse(sessionFor(ReasoningEffort.AUTO).containsKey("reasoning"))
+        val defaultSession = grokJson.parseToJsonElement(
+            grokJson.encodeToString(
+                VoiceSessionConfig(
+                    modelName = "grok-voice-3.0",
+                    apiKey = "xai-test-key",
+                    systemInstructions = "Tutor",
+                ).toGrokSessionUpdateEvent(),
+            ),
+        ).jsonObject["session"]!!.jsonObject
+        assertFalse(defaultSession.containsKey("reasoning"))
+
+        // None disables reasoning on Grok's binary scale.
+        assertEquals(
+            "none",
+            sessionFor(ReasoningEffort.NONE)["reasoning"]?.jsonObject?.get("effort")?.jsonPrimitive?.content,
+        )
+
+        // Every other explicit effort enables high reasoning.
+        listOf(
+            ReasoningEffort.MINIMAL,
+            ReasoningEffort.LOW,
+            ReasoningEffort.MEDIUM,
+            ReasoningEffort.HIGH,
+            ReasoningEffort.XHIGH,
+        ).forEach { effort ->
+            assertEquals(
+                "high",
+                sessionFor(effort)["reasoning"]?.jsonObject?.get("effort")?.jsonPrimitive?.content,
+                "expected $effort to map to high",
+            )
+        }
     }
 
     @Test

@@ -160,23 +160,38 @@ class AndroidSettingsLocalDataSourceTest {
     @Test
     fun reasoningEffortsDefaultToAutoAndSurviveDataStoreReopen() = runTest {
         val directory = Files.createTempDirectory("app-settings-reasoning-test").toFile()
-        val file = directory.resolve("reasoning_effort.preferences_pb")
+        // FileStorage cannot replace an existing file on the Windows JVM, so
+        // each role gets its own file (one write per file, then reopen).
+        val stsFile = directory.resolve("sts_reasoning_effort.preferences_pb")
+        val summarizationFile = directory.resolve("summarization_reasoning_effort.preferences_pb")
+        val chatAgentFile = directory.resolve("chat_agent_reasoning_effort.preferences_pb")
 
         try {
-            withDataStore(file) { source ->
-                val initial = source.settings.first()
-                assertEquals(ReasoningEffort.AUTO, initial.stsReasoningEffort)
-                assertEquals(ReasoningEffort.AUTO, initial.summarizationReasoningEffort)
-                assertEquals(ReasoningEffort.AUTO, initial.chatAgentReasoningEffort)
+            withDataStore(stsFile) { source ->
+                assertEquals(ReasoningEffort.AUTO, source.settings.first().stsReasoningEffort)
                 source.updateStsReasoningEffort(ReasoningEffort.LOW)
-                source.updateSummarizationReasoningEffort(ReasoningEffort.MINIMAL)
-                source.updateChatAgentReasoningEffort(ReasoningEffort.MEDIUM)
+                assertEquals(ReasoningEffort.LOW, source.settings.first().stsReasoningEffort)
             }
-            withDataStore(file) { source ->
-                val reopened = source.settings.first()
-                assertEquals(ReasoningEffort.LOW, reopened.stsReasoningEffort)
-                assertEquals(ReasoningEffort.MINIMAL, reopened.summarizationReasoningEffort)
-                assertEquals(ReasoningEffort.MEDIUM, reopened.chatAgentReasoningEffort)
+            withDataStore(stsFile) { source ->
+                assertEquals(ReasoningEffort.LOW, source.settings.first().stsReasoningEffort)
+            }
+
+            withDataStore(summarizationFile) { source ->
+                assertEquals(ReasoningEffort.AUTO, source.settings.first().summarizationReasoningEffort)
+                source.updateSummarizationReasoningEffort(ReasoningEffort.MINIMAL)
+                assertEquals(ReasoningEffort.MINIMAL, source.settings.first().summarizationReasoningEffort)
+            }
+            withDataStore(summarizationFile) { source ->
+                assertEquals(ReasoningEffort.MINIMAL, source.settings.first().summarizationReasoningEffort)
+            }
+
+            withDataStore(chatAgentFile) { source ->
+                assertEquals(ReasoningEffort.AUTO, source.settings.first().chatAgentReasoningEffort)
+                source.updateChatAgentReasoningEffort(ReasoningEffort.MEDIUM)
+                assertEquals(ReasoningEffort.MEDIUM, source.settings.first().chatAgentReasoningEffort)
+            }
+            withDataStore(chatAgentFile) { source ->
+                assertEquals(ReasoningEffort.MEDIUM, source.settings.first().chatAgentReasoningEffort)
             }
         } finally {
             directory.deleteRecursively()

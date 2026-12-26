@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.usage.domain.UsageMetrics
 
 data class SessionSummaryContent(
@@ -16,5 +17,6 @@ interface SessionSummarizer {
         modelName: String,
         apiKey: String,
         summarizationSystemPrompt: String = "",
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
     ): Result<SessionSummaryContent>
 }

@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
+import de.franzsw.ststutor.core.pricing.BuiltInReasoningSupport
 import de.franzsw.ststutor.core.pricing.CostCalculator
 import de.franzsw.ststutor.core.pricing.ModelPricing
 import de.franzsw.ststutor.core.pricing.OpenRouterModelCatalogClient
@@ -26,7 +28,10 @@ import kotlinx.serialization.json.Json
 
 class OpenAiCompatibleSessionSummarizer(
     private val httpClient: HttpClient,
-    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val json: Json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    },
     private val usageRepository: UsageRepository? = null,
     private val catalogClient: OpenRouterModelCatalogClient? = null,
     private val customPricingLookup: (suspend (providerId: String, modelId: String) -> ModelPricing?)? = null,
@@ -39,6 +44,7 @@ class OpenAiCompatibleSessionSummarizer(
         modelName: String,
         apiKey: String,
         summarizationSystemPrompt: String,
+        reasoningEffort: ReasoningEffort,
     ): Result<SessionSummaryContent> {
         if (transcript.isEmpty()) {
             return Result.failure(IllegalArgumentException("Cannot summarize an empty transcript."))
@@ -60,9 +66,18 @@ class OpenAiCompatibleSessionSummarizer(
             "$speaker: ${turn.text.trim()}"
         }
 
+        val trimmedModel = modelName.trim()
+        val sentEffort = resolveSentEffort(providerId, trimmedModel, reasoningEffort)
+        val isOpenRouter = providerId.trim() == OpenRouterVoiceProvider.PROVIDER_ID
         val requestPayload = ChatCompletionRequest(
-            model = modelName.trim(),
-            temperature = 0.3,
+            model = trimmedModel,
+            temperature = if (sentEffort == null) DEFAULT_TEMPERATURE else null,
+            reasoningEffort = if (sentEffort != null && !isOpenRouter) sentEffort.wireName else null,
+            reasoning = if (sentEffort != null && isOpenRouter) {
+                ReasoningRequest(effort = sentEffort.wireName, exclude = true)
+            } else {
+                null
+            },
             messages = listOf(
                 ChatMessage(
                     role = "system",
@@ -198,11 +213,42 @@ class OpenAiCompatibleSessionSummarizer(
         else -> null
     }
 
+    /**
+     * Returns the effort to send, or null when it must be omitted: `Auto`
+     * always omits, and an explicit effort unsupported by the selected model
+     * is omitted client-side rather than sent (OpenRouter cached catalog
+     * metadata wins for OpenRouter models, then the built-in table).
+     */
+    private suspend fun resolveSentEffort(
+        providerId: String,
+        model: String,
+        effort: ReasoningEffort,
+    ): ReasoningEffort? {
+        if (effort == ReasoningEffort.AUTO) return null
+        val cached = if (providerId.trim() == OpenRouterVoiceProvider.PROVIDER_ID) {
+            catalogClient?.getCachedReasoningEfforts(model)
+        } else {
+            null
+        }
+        val supported = cached?.takeIf { it.isNotEmpty() }
+            ?: BuiltInReasoningSupport.supportedEfforts(model)
+        return effort.takeIf { it in supported }
+    }
+
     @Serializable
     private data class ChatCompletionRequest(
         val model: String,
         val messages: List<ChatMessage>,
-        val temperature: Double = 0.3,
+        val temperature: Double? = null,
+        @SerialName("reasoning_effort")
+        val reasoningEffort: String? = null,
+        val reasoning: ReasoningRequest? = null,
+    )
+
+    @Serializable
+    private data class ReasoningRequest(
+        val effort: String,
+        val exclude: Boolean,
     )
 
     @Serializable
@@ -238,6 +284,7 @@ class OpenAiCompatibleSessionSummarizer(
     )
 
     companion object {
+        const val DEFAULT_TEMPERATURE = 0.3
         const val GROK_CHAT_COMPLETIONS_URL = "https://api.x.ai/v1/chat/completions"
         const val OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions"
         const val OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"

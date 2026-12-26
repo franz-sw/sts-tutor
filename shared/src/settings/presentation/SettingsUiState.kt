@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.presentation
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.usage.domain.CategoryModelUsage
 import de.franzsw.ststutor.settings.domain.AppSettings
 import de.franzsw.ststutor.settings.domain.CefrLevel
@@ -73,6 +74,15 @@ data class SettingsUiState(
     val showProviderPicker: Boolean = false,
     val showModelPicker: Boolean = false,
     val showSummarizationModelPicker: Boolean = false,
+    val stsReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val summarizationReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val chatAgentReasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
+    val stsSupportedReasoningEfforts: Set<ReasoningEffort> = emptySet(),
+    val summarizationSupportedReasoningEfforts: Set<ReasoningEffort> = emptySet(),
+    val chatAgentSupportedReasoningEfforts: Set<ReasoningEffort> = emptySet(),
+    val showStsReasoningEffortPicker: Boolean = false,
+    val showSummarizationReasoningEffortPicker: Boolean = false,
+    val showChatAgentReasoningEffortPicker: Boolean = false,
     val showClearApiKeyDialog: Boolean = false,
     val chatSttProviderId: String = AppSettings.DEFAULT_CHAT_STT_PROVIDER_ID,
     val chatSttModelName: String = AppSettings.DEFAULT_CHAT_STT_MODEL_NAME,

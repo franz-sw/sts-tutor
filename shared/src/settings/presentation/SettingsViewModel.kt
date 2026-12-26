@@ -2,6 +2,7 @@ package de.franzsw.ststutor.settings.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.core.pricing.ModelPricing
 import de.franzsw.ststutor.core.presentation.design_system.format.formatCompactCount
 import de.franzsw.ststutor.core.presentation.design_system.format.formatUsageDuration
@@ -97,6 +98,11 @@ class SettingsViewModel(
                         ?: settings.summarizationModelName
                 }
                 val fellBack = providerFellBack
+                val stsSupportedReasoningEfforts =
+                    models.firstOrNull { it.id == effectiveModelName }?.supportedReasoningEfforts
+                val summarizationSupportedReasoningEfforts =
+                    summarizationModels.firstOrNull { it.id == effectiveSummarizationModelName }
+                        ?.supportedReasoningEfforts
 
                 val chatSttProviders = providerCatalog.availableChatSttProviders()
                 val chatSttModels = mergeCustomModels(
@@ -141,6 +147,9 @@ class SettingsViewModel(
                         ?: chatAgentModels.firstOrNull()?.id
                         ?: settings.chatAgentModelName
                 }
+                val chatAgentSupportedReasoningEfforts =
+                    chatAgentModels.firstOrNull { it.id == effectiveChatAgentModelName }
+                        ?.supportedReasoningEfforts
 
                 _uiState.update { current ->
                     val targetChanged = current.isLoading || current.targetLanguage != settings.targetLanguage
@@ -194,6 +203,29 @@ class SettingsViewModel(
                         providerId = effectiveProviderId,
                         modelName = effectiveModelName,
                         summarizationModelName = effectiveSummarizationModelName,
+                        stsReasoningEffort = settings.stsReasoningEffort,
+                        summarizationReasoningEffort = settings.summarizationReasoningEffort,
+                        chatAgentReasoningEffort = settings.chatAgentReasoningEffort,
+                        // Null means the selected (searched/custom) model is not in the
+                        // local list; keep the snapshot taken at selection time.
+                        stsSupportedReasoningEfforts = stsSupportedReasoningEfforts
+                            ?: if (current.modelName == effectiveModelName) {
+                                current.stsSupportedReasoningEfforts
+                            } else {
+                                emptySet()
+                            },
+                        summarizationSupportedReasoningEfforts = summarizationSupportedReasoningEfforts
+                            ?: if (current.summarizationModelName == effectiveSummarizationModelName) {
+                                current.summarizationSupportedReasoningEfforts
+                            } else {
+                                emptySet()
+                            },
+                        chatAgentSupportedReasoningEfforts = chatAgentSupportedReasoningEfforts
+                            ?: if (current.chatAgentModelName == effectiveChatAgentModelName) {
+                                current.chatAgentSupportedReasoningEfforts
+                            } else {
+                                emptySet()
+                            },
                         availableProviders = providers,
                         availableModels = models,
                         availableSummarizationModels = summarizationModels,
@@ -451,6 +483,15 @@ class SettingsViewModel(
                 } else {
                     currentSummarizationModel
                 }
+                val newStsSupportedReasoningEfforts = supportedEffortsFor(newModel, models)
+                val needsStsReasoningEffortReset =
+                    _uiState.value.stsReasoningEffort != ReasoningEffort.AUTO &&
+                        _uiState.value.stsReasoningEffort !in newStsSupportedReasoningEfforts
+                val newSummarizationSupportedReasoningEfforts =
+                    supportedEffortsFor(newSummarizationModel, summarizationModels)
+                val needsSummarizationReasoningEffortReset =
+                    _uiState.value.summarizationReasoningEffort != ReasoningEffort.AUTO &&
+                        _uiState.value.summarizationReasoningEffort !in newSummarizationSupportedReasoningEfforts
                 viewModelScope.launch {
                     settingsRepository.updateProviderId(selectedId)
                     if (needsModelReset && newModel.isNotBlank()) {
@@ -459,11 +500,29 @@ class SettingsViewModel(
                     if (needsSummarizationModelReset && newSummarizationModel.isNotBlank()) {
                         settingsRepository.updateSummarizationModelName(newSummarizationModel)
                     }
+                    if (needsStsReasoningEffortReset) {
+                        settingsRepository.updateStsReasoningEffort(ReasoningEffort.AUTO)
+                    }
+                    if (needsSummarizationReasoningEffortReset) {
+                        settingsRepository.updateSummarizationReasoningEffort(ReasoningEffort.AUTO)
+                    }
                     _uiState.update {
                         it.copy(
                             providerId = selectedId,
                             modelName = newModel,
                             summarizationModelName = newSummarizationModel,
+                            stsReasoningEffort = if (needsStsReasoningEffortReset) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.stsReasoningEffort
+                            },
+                            summarizationReasoningEffort = if (needsSummarizationReasoningEffortReset) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.summarizationReasoningEffort
+                            },
+                            stsSupportedReasoningEfforts = newStsSupportedReasoningEfforts,
+                            summarizationSupportedReasoningEfforts = newSummarizationSupportedReasoningEfforts,
                             availableModels = models,
                             availableSummarizationModels = summarizationModels,
                             showProviderPicker = false,
@@ -503,11 +562,28 @@ class SettingsViewModel(
                     }
                     return
                 }
+                val supported = supportedEffortsForSelection(
+                    modelId = selected,
+                    localOptions = _uiState.value.availableModels,
+                    state = _uiState.value,
+                )
+                val needsEffortReset =
+                    _uiState.value.stsReasoningEffort != ReasoningEffort.AUTO &&
+                        _uiState.value.stsReasoningEffort !in supported
                 viewModelScope.launch {
                     settingsRepository.updateModelName(selected)
+                    if (needsEffortReset) {
+                        settingsRepository.updateStsReasoningEffort(ReasoningEffort.AUTO)
+                    }
                     _uiState.update {
                         it.copy(
                             modelName = selected,
+                            stsSupportedReasoningEfforts = supported,
+                            stsReasoningEffort = if (needsEffortReset) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.stsReasoningEffort
+                            },
                             showModelPicker = false,
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
@@ -538,11 +614,28 @@ class SettingsViewModel(
                     }
                     return
                 }
+                val supported = supportedEffortsForSelection(
+                    modelId = selected,
+                    localOptions = _uiState.value.availableSummarizationModels,
+                    state = _uiState.value,
+                )
+                val needsEffortReset =
+                    _uiState.value.summarizationReasoningEffort != ReasoningEffort.AUTO &&
+                        _uiState.value.summarizationReasoningEffort !in supported
                 viewModelScope.launch {
                     settingsRepository.updateSummarizationModelName(selected)
+                    if (needsEffortReset) {
+                        settingsRepository.updateSummarizationReasoningEffort(ReasoningEffort.AUTO)
+                    }
                     _uiState.update {
                         it.copy(
                             summarizationModelName = selected,
+                            summarizationSupportedReasoningEfforts = supported,
+                            summarizationReasoningEffort = if (needsEffortReset) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.summarizationReasoningEffort
+                            },
                             showSummarizationModelPicker = false,
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
@@ -550,6 +643,66 @@ class SettingsViewModel(
                         )
                     }
                     toastManager.show("Summarization model saved.", type = ToastType.Success)
+                }
+            }
+
+            SettingsAction.OpenStsReasoningEffortPicker -> {
+                if (_uiState.value.stsSupportedReasoningEfforts.isNotEmpty()) {
+                    _uiState.update { it.copy(showStsReasoningEffortPicker = true) }
+                }
+            }
+
+            SettingsAction.DismissStsReasoningEffortPicker -> {
+                _uiState.update { it.copy(showStsReasoningEffortPicker = false) }
+            }
+
+            is SettingsAction.SelectStsReasoningEffort -> {
+                val effort = action.effort
+                if (effort != ReasoningEffort.AUTO &&
+                    effort !in _uiState.value.stsSupportedReasoningEfforts
+                ) {
+                    _uiState.update { it.copy(showStsReasoningEffortPicker = false) }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateStsReasoningEffort(effort)
+                    _uiState.update {
+                        it.copy(
+                            stsReasoningEffort = effort,
+                            showStsReasoningEffortPicker = false,
+                            validationError = null,
+                        )
+                    }
+                }
+            }
+
+            SettingsAction.OpenSummarizationReasoningEffortPicker -> {
+                if (_uiState.value.summarizationSupportedReasoningEfforts.isNotEmpty()) {
+                    _uiState.update { it.copy(showSummarizationReasoningEffortPicker = true) }
+                }
+            }
+
+            SettingsAction.DismissSummarizationReasoningEffortPicker -> {
+                _uiState.update { it.copy(showSummarizationReasoningEffortPicker = false) }
+            }
+
+            is SettingsAction.SelectSummarizationReasoningEffort -> {
+                val effort = action.effort
+                if (effort != ReasoningEffort.AUTO &&
+                    effort !in _uiState.value.summarizationSupportedReasoningEfforts
+                ) {
+                    _uiState.update { it.copy(showSummarizationReasoningEffortPicker = false) }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateSummarizationReasoningEffort(effort)
+                    _uiState.update {
+                        it.copy(
+                            summarizationReasoningEffort = effort,
+                            showSummarizationReasoningEffortPicker = false,
+                            validationError = null,
+                        )
+                    }
                 }
             }
 
@@ -793,15 +946,28 @@ class SettingsViewModel(
                 } else {
                     currentModel
                 }
+                val newSupportedReasoningEfforts = supportedEffortsFor(newModel, models)
+                val needsReasoningEffortReset =
+                    _uiState.value.chatAgentReasoningEffort != ReasoningEffort.AUTO &&
+                        _uiState.value.chatAgentReasoningEffort !in newSupportedReasoningEfforts
                 viewModelScope.launch {
                     settingsRepository.updateChatAgentProviderId(selectedId)
                     if (needsModelReset && newModel.isNotBlank()) {
                         settingsRepository.updateChatAgentModelName(newModel)
                     }
+                    if (needsReasoningEffortReset) {
+                        settingsRepository.updateChatAgentReasoningEffort(ReasoningEffort.AUTO)
+                    }
                     _uiState.update {
                         it.copy(
                             chatAgentProviderId = selectedId,
                             chatAgentModelName = newModel,
+                            chatAgentReasoningEffort = if (needsReasoningEffortReset) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.chatAgentReasoningEffort
+                            },
+                            chatAgentSupportedReasoningEfforts = newSupportedReasoningEfforts,
                             availableChatAgentModels = models,
                             showChatAgentProviderPicker = false,
                             chatAgentApiKeyDraft = if (switchedProvider) "" else it.chatAgentApiKeyDraft,
@@ -840,11 +1006,28 @@ class SettingsViewModel(
                     }
                     return
                 }
+                val supported = supportedEffortsForSelection(
+                    modelId = selected,
+                    localOptions = _uiState.value.availableChatAgentModels,
+                    state = _uiState.value,
+                )
+                val needsEffortReset =
+                    _uiState.value.chatAgentReasoningEffort != ReasoningEffort.AUTO &&
+                        _uiState.value.chatAgentReasoningEffort !in supported
                 viewModelScope.launch {
                     settingsRepository.updateChatAgentModelName(selected)
+                    if (needsEffortReset) {
+                        settingsRepository.updateChatAgentReasoningEffort(ReasoningEffort.AUTO)
+                    }
                     _uiState.update {
                         it.copy(
                             chatAgentModelName = selected,
+                            chatAgentSupportedReasoningEfforts = supported,
+                            chatAgentReasoningEffort = if (needsEffortReset) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.chatAgentReasoningEffort
+                            },
                             showChatAgentModelPicker = false,
                             modelSearchQuery = "",
                             modelSearchResults = emptyList(),
@@ -852,6 +1035,36 @@ class SettingsViewModel(
                         )
                     }
                     toastManager.show("Chat Agent model saved.", type = ToastType.Success)
+                }
+            }
+
+            SettingsAction.OpenChatAgentReasoningEffortPicker -> {
+                if (_uiState.value.chatAgentSupportedReasoningEfforts.isNotEmpty()) {
+                    _uiState.update { it.copy(showChatAgentReasoningEffortPicker = true) }
+                }
+            }
+
+            SettingsAction.DismissChatAgentReasoningEffortPicker -> {
+                _uiState.update { it.copy(showChatAgentReasoningEffortPicker = false) }
+            }
+
+            is SettingsAction.SelectChatAgentReasoningEffort -> {
+                val effort = action.effort
+                if (effort != ReasoningEffort.AUTO &&
+                    effort !in _uiState.value.chatAgentSupportedReasoningEfforts
+                ) {
+                    _uiState.update { it.copy(showChatAgentReasoningEffortPicker = false) }
+                    return
+                }
+                viewModelScope.launch {
+                    settingsRepository.updateChatAgentReasoningEffort(effort)
+                    _uiState.update {
+                        it.copy(
+                            chatAgentReasoningEffort = effort,
+                            showChatAgentReasoningEffortPicker = false,
+                            validationError = null,
+                        )
+                    }
                 }
             }
 
@@ -1122,15 +1335,56 @@ class SettingsViewModel(
                 )
                 viewModelScope.launch {
                     settingsRepository.saveCustomModel(customModel)
+                    // Custom models report no reasoning support, so selecting one
+                    // resets that role's effort to Auto.
                     when (role) {
-                        ModelRole.VOICE -> settingsRepository.updateModelName(id)
-                        ModelRole.SUMMARIZATION -> settingsRepository.updateSummarizationModelName(id)
+                        ModelRole.VOICE -> {
+                            settingsRepository.updateModelName(id)
+                            settingsRepository.updateStsReasoningEffort(ReasoningEffort.AUTO)
+                        }
+                        ModelRole.SUMMARIZATION -> {
+                            settingsRepository.updateSummarizationModelName(id)
+                            settingsRepository.updateSummarizationReasoningEffort(ReasoningEffort.AUTO)
+                        }
                         ModelRole.CHAT_STT -> settingsRepository.updateChatSttModelName(id)
                         ModelRole.CHAT_TTS -> settingsRepository.updateChatTtsModelName(id)
-                        ModelRole.CHAT_AGENT -> settingsRepository.updateChatAgentModelName(id)
+                        ModelRole.CHAT_AGENT -> {
+                            settingsRepository.updateChatAgentModelName(id)
+                            settingsRepository.updateChatAgentReasoningEffort(ReasoningEffort.AUTO)
+                        }
                     }
                     _uiState.update {
                         it.copy(
+                            stsReasoningEffort = if (role == ModelRole.VOICE) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.stsReasoningEffort
+                            },
+                            stsSupportedReasoningEfforts = if (role == ModelRole.VOICE) {
+                                emptySet()
+                            } else {
+                                it.stsSupportedReasoningEfforts
+                            },
+                            summarizationReasoningEffort = if (role == ModelRole.SUMMARIZATION) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.summarizationReasoningEffort
+                            },
+                            summarizationSupportedReasoningEfforts = if (role == ModelRole.SUMMARIZATION) {
+                                emptySet()
+                            } else {
+                                it.summarizationSupportedReasoningEfforts
+                            },
+                            chatAgentReasoningEffort = if (role == ModelRole.CHAT_AGENT) {
+                                ReasoningEffort.AUTO
+                            } else {
+                                it.chatAgentReasoningEffort
+                            },
+                            chatAgentSupportedReasoningEfforts = if (role == ModelRole.CHAT_AGENT) {
+                                emptySet()
+                            } else {
+                                it.chatAgentSupportedReasoningEfforts
+                            },
                             customModelDialogRole = null,
                             showModelPicker = false,
                             showSummarizationModelPicker = false,
@@ -1168,12 +1422,37 @@ class SettingsViewModel(
                 showChatSttModelPicker = role == ModelRole.CHAT_STT,
                 showChatTtsModelPicker = role == ModelRole.CHAT_TTS,
                 showChatAgentModelPicker = role == ModelRole.CHAT_AGENT,
+                showStsReasoningEffortPicker = false,
+                showSummarizationReasoningEffortPicker = false,
+                showChatAgentReasoningEffortPicker = false,
                 modelSearchQuery = "",
                 modelSearchResults = emptyList(),
                 isSearchingModels = false,
             )
         }
         runModelSearch(role = role, query = "")
+    }
+
+    private fun supportedEffortsFor(
+        modelId: String,
+        options: List<ProviderModelOption>,
+    ): Set<ReasoningEffort> =
+        options.firstOrNull { it.id == modelId }?.supportedReasoningEfforts.orEmpty()
+
+    /**
+     * Resolves supported efforts for a model picked in the model picker:
+     * search results win (they carry fresh catalog metadata, including for
+     * searched models absent from the local list), then the available
+     * local/custom list; unknown models report no support.
+     */
+    private fun supportedEffortsForSelection(
+        modelId: String,
+        localOptions: List<ProviderModelOption>,
+        state: SettingsUiState,
+    ): Set<ReasoningEffort> {
+        val searched = state.modelSearchResults.firstOrNull { it.id == modelId }
+        if (searched != null) return searched.supportedReasoningEfforts
+        return supportedEffortsFor(modelId, localOptions)
     }
 
     private fun runModelSearch(role: ModelRole, query: String) {

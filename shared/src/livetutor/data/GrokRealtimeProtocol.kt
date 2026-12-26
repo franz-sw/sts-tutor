@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
@@ -39,6 +40,12 @@ internal data class GrokSessionConfig(
     val turnDetection: GrokTurnDetection = GrokTurnDetection(),
     val tools: List<GrokToolDefinition> = emptyList(),
     val audio: GrokAudioConfig? = null,
+    val reasoning: GrokReasoningConfig? = null,
+)
+
+@Serializable
+internal data class GrokReasoningConfig(
+    val effort: String,
 )
 
 @Serializable
@@ -319,8 +326,20 @@ internal fun VoiceSessionConfig.toGrokSessionUpdateEvent(): GrokSessionUpdateEve
             turnDetection = GrokTurnDetection(type = "server_vad"),
             tools = tools.map { it.toGrokToolDefinition() },
             audio = toGrokAudioConfig(),
+            reasoning = reasoningEffort.toGrokReasoningConfig(),
         ),
     )
+
+/**
+ * Grok Voice only accepts the binary `"high"` (default) / `"none"` scale:
+ * [ReasoningEffort.NONE] disables reasoning, any other explicit effort
+ * enables `"high"`, and [ReasoningEffort.AUTO] omits the field entirely.
+ */
+internal fun ReasoningEffort.toGrokReasoningConfig(): GrokReasoningConfig? = when (this) {
+    ReasoningEffort.AUTO -> null
+    ReasoningEffort.NONE -> GrokReasoningConfig(effort = "none")
+    else -> GrokReasoningConfig(effort = "high")
+}
 
 private fun VoiceSessionConfig.toGrokAudioConfig(): GrokAudioConfig? {
     val hint = language.toGrokLanguageHint() ?: return null

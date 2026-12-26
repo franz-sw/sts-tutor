@@ -1,5 +1,7 @@
 package de.franzsw.ststutor.chat.domain
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
+
 interface SpeechToTextProvider {
     suspend fun transcribe(
         audioBytes: ByteArray,
@@ -18,6 +20,7 @@ interface ChatAgentProvider {
         userMessage: String,
         model: String,
         apiKey: String,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
     ): Result<ChatAgentResponse>
 }
 

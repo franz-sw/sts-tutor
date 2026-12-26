@@ -323,6 +323,7 @@ class LiveTutorViewModel(
                 modelName = settings.summarizationModelName,
                 apiKey = settings.apiKey.orEmpty(),
                 summarizationSystemPrompt = settings.summarizationSystemPrompt,
+                reasoningEffort = settings.summarizationReasoningEffort,
             )
             result.fold(
                 onSuccess = { content ->

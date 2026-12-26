@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
 import de.franzsw.ststutor.livetutor.domain.TranscriptRole
@@ -89,6 +90,50 @@ class OpenAiRealtimeProtocolTest {
             .jsonObject["audio"]!!.jsonObject["output"]!!.jsonObject
 
         assertFalse(output.containsKey("voice"))
+    }
+
+    @Test
+    fun mapsReasoningEffortOntoOpenAiRealtimeScale() {
+        fun sessionFor(effort: ReasoningEffort) = openAiJson.parseToJsonElement(
+            openAiJson.encodeToString(
+                VoiceSessionConfig(
+                    modelName = "gpt-realtime-2.1",
+                    apiKey = "sk-test-key",
+                    systemInstructions = "Tutor",
+                    reasoningEffort = effort,
+                ).toOpenAiSessionUpdateEvent(),
+            ),
+        ).jsonObject["session"]!!.jsonObject
+
+        // Auto (and the default) omits the field; None is also omitted
+        // because OpenAI Realtime has no reasoning-off value.
+        assertFalse(sessionFor(ReasoningEffort.AUTO).containsKey("reasoning"))
+        assertFalse(sessionFor(ReasoningEffort.NONE).containsKey("reasoning"))
+        val defaultSession = openAiJson.parseToJsonElement(
+            openAiJson.encodeToString(
+                VoiceSessionConfig(
+                    modelName = "gpt-realtime-2.1",
+                    apiKey = "sk-test-key",
+                    systemInstructions = "Tutor",
+                ).toOpenAiSessionUpdateEvent(),
+            ),
+        ).jsonObject["session"]!!.jsonObject
+        assertFalse(defaultSession.containsKey("reasoning"))
+
+        // Explicit efforts pass through by wire name.
+        listOf(
+            ReasoningEffort.MINIMAL to "minimal",
+            ReasoningEffort.LOW to "low",
+            ReasoningEffort.MEDIUM to "medium",
+            ReasoningEffort.HIGH to "high",
+            ReasoningEffort.XHIGH to "xhigh",
+        ).forEach { (effort, wire) ->
+            assertEquals(
+                wire,
+                sessionFor(effort)["reasoning"]?.jsonObject?.get("effort")?.jsonPrimitive?.content,
+                "expected $effort to map to $wire",
+            )
+        }
     }
 
     @Test

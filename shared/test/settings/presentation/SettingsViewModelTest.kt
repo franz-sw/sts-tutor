@@ -248,14 +248,34 @@ class SettingsViewModelTest {
             ProviderOption(id = "other_voice", displayName = "Other Voice"),
         )
 
+        private val grokVoiceEfforts = setOf(ReasoningEffort.NONE, ReasoningEffort.HIGH)
+        private val grokTextEfforts = setOf(
+            ReasoningEffort.LOW,
+            ReasoningEffort.MEDIUM,
+            ReasoningEffort.HIGH,
+            ReasoningEffort.XHIGH,
+        )
+
         private val modelsByProvider = mapOf(
             "grok_voice" to listOf(
-                ProviderModelOption(id = "grok-voice-3.0", displayName = "Grok Voice 3.0"),
-                ProviderModelOption(id = "grok-voice-latest", displayName = "Grok Voice (Latest)"),
+                ProviderModelOption(
+                    id = "grok-voice-3.0",
+                    displayName = "Grok Voice 3.0",
+                    supportedReasoningEfforts = grokVoiceEfforts,
+                ),
+                ProviderModelOption(
+                    id = "grok-voice-latest",
+                    displayName = "Grok Voice (Latest)",
+                    supportedReasoningEfforts = grokVoiceEfforts,
+                ),
             ),
             "other_voice" to listOf(
                 ProviderModelOption(id = "other-voice-1.0", displayName = "Other Voice 1.0"),
-                ProviderModelOption(id = "other-voice-2.0", displayName = "Other Voice 2.0"),
+                ProviderModelOption(
+                    id = "other-voice-2.0",
+                    displayName = "Other Voice 2.0",
+                    supportedReasoningEfforts = setOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM),
+                ),
             ),
         )
 
@@ -274,12 +294,28 @@ class SettingsViewModelTest {
 
         private val summarizationModelsByProvider = mapOf(
             "grok_voice" to listOf(
-                ProviderModelOption(id = "grok-4.7", displayName = "Grok 4.7"),
-                ProviderModelOption(id = "grok-4.6", displayName = "Grok 4.6"),
+                ProviderModelOption(
+                    id = "grok-4.7",
+                    displayName = "Grok 4.7",
+                    supportedReasoningEfforts = grokTextEfforts,
+                ),
+                ProviderModelOption(
+                    id = "grok-4.6",
+                    displayName = "Grok 4.6",
+                    supportedReasoningEfforts = grokTextEfforts,
+                ),
+                ProviderModelOption(
+                    id = "grok-4.20-non-reasoning",
+                    displayName = "Grok 4.20 Non-Reasoning",
+                ),
             ),
             "other_voice" to listOf(
                 ProviderModelOption(id = "other-summary-1", displayName = "Other Summary 1"),
-                ProviderModelOption(id = "other-summary-2", displayName = "Other Summary 2"),
+                ProviderModelOption(
+                    id = "other-summary-2",
+                    displayName = "Other Summary 2",
+                    supportedReasoningEfforts = setOf(ReasoningEffort.LOW),
+                ),
             ),
         )
 
@@ -943,5 +979,143 @@ class SettingsViewModelTest {
         viewModel.onAction(SettingsAction.DeleteChatPromptHistoryEntry(entryId))
         assertTrue(viewModel.uiState.value.chatPromptHistory.isEmpty())
         assertEquals("Correct gently.", viewModel.uiState.value.chatAdditionalSystemPrompt)
+    }
+
+    @Test
+    fun reasoningEffortsDefaultToAutoAndSupportedSetsDeriveFromCatalog() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        val state = viewModel.uiState.value
+        assertEquals(ReasoningEffort.AUTO, state.stsReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, state.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, state.chatAgentReasoningEffort)
+        assertEquals(
+            setOf(ReasoningEffort.NONE, ReasoningEffort.HIGH),
+            state.stsSupportedReasoningEfforts,
+        )
+        assertEquals(
+            setOf(
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.XHIGH,
+            ),
+            state.summarizationSupportedReasoningEfforts,
+        )
+        assertEquals(
+            state.summarizationSupportedReasoningEfforts,
+            state.chatAgentSupportedReasoningEfforts,
+        )
+    }
+
+    @Test
+    fun reasoningEffortSelectionPersistsPerRoleAndPickerClosesOnSelect() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.OpenStsReasoningEffortPicker)
+        assertTrue(viewModel.uiState.value.showStsReasoningEffortPicker)
+        viewModel.onAction(SettingsAction.SelectStsReasoningEffort(ReasoningEffort.NONE))
+        assertFalse(viewModel.uiState.value.showStsReasoningEffortPicker)
+        assertEquals(ReasoningEffort.NONE, viewModel.uiState.value.stsReasoningEffort)
+        assertEquals(ReasoningEffort.NONE, repository.currentSettings().stsReasoningEffort)
+
+        viewModel.onAction(SettingsAction.OpenSummarizationReasoningEffortPicker)
+        assertTrue(viewModel.uiState.value.showSummarizationReasoningEffortPicker)
+        viewModel.onAction(SettingsAction.DismissSummarizationReasoningEffortPicker)
+        assertFalse(viewModel.uiState.value.showSummarizationReasoningEffortPicker)
+        assertEquals(ReasoningEffort.AUTO, viewModel.uiState.value.summarizationReasoningEffort)
+        viewModel.onAction(SettingsAction.OpenSummarizationReasoningEffortPicker)
+        viewModel.onAction(SettingsAction.SelectSummarizationReasoningEffort(ReasoningEffort.LOW))
+        assertFalse(viewModel.uiState.value.showSummarizationReasoningEffortPicker)
+        assertEquals(ReasoningEffort.LOW, viewModel.uiState.value.summarizationReasoningEffort)
+
+        viewModel.onAction(SettingsAction.OpenChatAgentReasoningEffortPicker)
+        assertTrue(viewModel.uiState.value.showChatAgentReasoningEffortPicker)
+        viewModel.onAction(SettingsAction.SelectChatAgentReasoningEffort(ReasoningEffort.MEDIUM))
+        assertFalse(viewModel.uiState.value.showChatAgentReasoningEffortPicker)
+        assertEquals(ReasoningEffort.MEDIUM, viewModel.uiState.value.chatAgentReasoningEffort)
+
+        // Each role persisted independently; re-selecting Auto is always allowed.
+        val stored = repository.currentSettings()
+        assertEquals(ReasoningEffort.NONE, stored.stsReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, stored.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.MEDIUM, stored.chatAgentReasoningEffort)
+
+        viewModel.onAction(SettingsAction.SelectStsReasoningEffort(ReasoningEffort.AUTO))
+        assertEquals(ReasoningEffort.AUTO, repository.currentSettings().stsReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, repository.currentSettings().summarizationReasoningEffort)
+    }
+
+    @Test
+    fun switchingToUnsupportedModelResetsOnlyThatRolesEffort() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.SelectStsReasoningEffort(ReasoningEffort.HIGH))
+        viewModel.onAction(SettingsAction.SelectSummarizationReasoningEffort(ReasoningEffort.HIGH))
+        viewModel.onAction(SettingsAction.SelectChatAgentReasoningEffort(ReasoningEffort.MEDIUM))
+
+        viewModel.onAction(SettingsAction.SelectSummarizationModel("grok-4.20-non-reasoning"))
+
+        val state = viewModel.uiState.value
+        assertEquals(ReasoningEffort.AUTO, state.summarizationReasoningEffort)
+        assertTrue(state.summarizationSupportedReasoningEfforts.isEmpty())
+        assertEquals(ReasoningEffort.HIGH, state.stsReasoningEffort)
+        assertEquals(ReasoningEffort.MEDIUM, state.chatAgentReasoningEffort)
+
+        val stored = repository.currentSettings()
+        assertEquals(ReasoningEffort.AUTO, stored.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.HIGH, stored.stsReasoningEffort)
+        assertEquals(ReasoningEffort.MEDIUM, stored.chatAgentReasoningEffort)
+
+        // The picker does not open for a model without reasoning support.
+        viewModel.onAction(SettingsAction.OpenSummarizationReasoningEffortPicker)
+        assertFalse(viewModel.uiState.value.showSummarizationReasoningEffortPicker)
+    }
+
+    @Test
+    fun switchingToSupportedModelKeepsSelectedEffort() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.SelectChatAgentReasoningEffort(ReasoningEffort.LOW))
+        viewModel.onAction(SettingsAction.SelectSummarizationReasoningEffort(ReasoningEffort.LOW))
+
+        // grok-4.6 supports Low just like grok-4.7, so both efforts survive.
+        viewModel.onAction(SettingsAction.SelectChatAgentModel("grok-4.6"))
+        viewModel.onAction(SettingsAction.SelectSummarizationModel("grok-4.6"))
+
+        assertEquals(ReasoningEffort.LOW, viewModel.uiState.value.chatAgentReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, viewModel.uiState.value.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, repository.currentSettings().chatAgentReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, repository.currentSettings().summarizationReasoningEffort)
+    }
+
+    @Test
+    fun switchingProviderResetsEffortsUnsupportedByNewDefaultModels() = runTest {
+        val repository = FakeSettingsRepository()
+        val viewModel = SettingsViewModel(repository, FakeProviderCatalog())
+
+        viewModel.onAction(SettingsAction.SelectStsReasoningEffort(ReasoningEffort.HIGH))
+        viewModel.onAction(SettingsAction.SelectSummarizationReasoningEffort(ReasoningEffort.HIGH))
+        viewModel.onAction(SettingsAction.SelectChatAgentReasoningEffort(ReasoningEffort.LOW))
+
+        // other_voice defaults (other-voice-1.0 / other-summary-1) support no
+        // reasoning effort, so the Live roles reset; Chat Agent is independent.
+        viewModel.onAction(SettingsAction.SelectProvider("other_voice"))
+
+        val state = viewModel.uiState.value
+        assertEquals(ReasoningEffort.AUTO, state.stsReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, state.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, state.chatAgentReasoningEffort)
+        assertTrue(state.stsSupportedReasoningEfforts.isEmpty())
+        assertTrue(state.summarizationSupportedReasoningEfforts.isEmpty())
+
+        val stored = repository.currentSettings()
+        assertEquals(ReasoningEffort.AUTO, stored.stsReasoningEffort)
+        assertEquals(ReasoningEffort.AUTO, stored.summarizationReasoningEffort)
+        assertEquals(ReasoningEffort.LOW, stored.chatAgentReasoningEffort)
     }
 }

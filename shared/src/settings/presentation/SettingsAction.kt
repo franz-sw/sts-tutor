@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.settings.presentation
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.settings.domain.CefrLevel
 import de.franzsw.ststutor.settings.domain.LanguageOption
 import de.franzsw.ststutor.settings.domain.ModelRole
@@ -28,6 +29,14 @@ sealed interface SettingsAction {
     data object OpenSummarizationModelPicker : SettingsAction
     data object DismissSummarizationModelPicker : SettingsAction
     data class SelectSummarizationModel(val modelName: String) : SettingsAction
+
+    data object OpenStsReasoningEffortPicker : SettingsAction
+    data object DismissStsReasoningEffortPicker : SettingsAction
+    data class SelectStsReasoningEffort(val effort: ReasoningEffort) : SettingsAction
+
+    data object OpenSummarizationReasoningEffortPicker : SettingsAction
+    data object DismissSummarizationReasoningEffortPicker : SettingsAction
+    data class SelectSummarizationReasoningEffort(val effort: ReasoningEffort) : SettingsAction
 
     data class UpdateAdditionalSystemPromptDraft(val value: String) : SettingsAction
     data object SaveAdditionalSystemPrompt : SettingsAction
@@ -61,6 +70,10 @@ sealed interface SettingsAction {
     data object OpenChatAgentModelPicker : SettingsAction
     data object DismissChatAgentModelPicker : SettingsAction
     data class SelectChatAgentModel(val modelName: String) : SettingsAction
+
+    data object OpenChatAgentReasoningEffortPicker : SettingsAction
+    data object DismissChatAgentReasoningEffortPicker : SettingsAction
+    data class SelectChatAgentReasoningEffort(val effort: ReasoningEffort) : SettingsAction
 
     data class ToggleChatAutoPlayReplies(val enabled: Boolean) : SettingsAction
 

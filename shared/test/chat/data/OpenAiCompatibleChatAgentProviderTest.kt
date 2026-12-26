@@ -1,6 +1,7 @@
 package de.franzsw.ststutor.chat.data
 
 import de.franzsw.ststutor.chat.domain.ChatHistoryMessage
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.chat.domain.ChatMessageRole
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenAiCompatibleChatAgentProviderTest {
@@ -56,6 +58,7 @@ class OpenAiCompatibleChatAgentProviderTest {
             userMessage = "Én menni boltba",
             model = "grok-4.7",
             apiKey = "xai-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
 
         assertTrue(result.isSuccess)
@@ -89,6 +92,7 @@ class OpenAiCompatibleChatAgentProviderTest {
             userMessage = "Hello",
             model = "gpt-5.4-mini",
             apiKey = "sk-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
         assertTrue(result.isFailure)
     }
@@ -123,6 +127,7 @@ class OpenAiCompatibleChatAgentProviderTest {
             userMessage = "Hello",
             model = "openai/gpt-5.4-mini",
             apiKey = "or-key",
+            reasoningEffort = ReasoningEffort.AUTO,
         )
         assertTrue(result.isSuccess)
         assertEquals("https://openrouter.ai/api/v1/chat/completions", capturedUrl)
@@ -130,5 +135,84 @@ class OpenAiCompatibleChatAgentProviderTest {
         assertEquals(300L, response.inputTokens)
         assertEquals(45L, response.outputTokens)
         assertEquals(0.0012, response.reportedCostUsd!!, 1e-9)
+    }
+
+    private fun capturingProvider(capturedBody: (String) -> Unit): OpenAiCompatibleChatAgentProvider {
+        val engine = MockEngine { request ->
+            capturedBody(request.body.toByteArray().decodeToString())
+            respond(
+                content = """{"choices":[{"message":{"role":"assistant","content":"{\"reply\":\"Szia!\",\"corrections\":[]}"}}]}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        return OpenAiCompatibleChatAgentProvider(HttpClient(engine))
+    }
+
+    private suspend fun capturePayload(
+        providerId: String,
+        model: String,
+        reasoningEffort: ReasoningEffort,
+    ): kotlinx.serialization.json.JsonObject {
+        var body = ""
+        val provider = capturingProvider { body = it }
+        val result = provider.generateTurn(
+            providerId = providerId,
+            systemPrompt = "System",
+            history = emptyList(),
+            userMessage = "Hello",
+            model = model,
+            apiKey = "test-key",
+            reasoningEffort = reasoningEffort,
+        )
+        assertTrue(result.isSuccess)
+        return Json.parseToJsonElement(body).jsonObject
+    }
+
+    @Test
+    fun explicitEffortSendsReasoningEffortAndOmitsTemperature() = runTest {
+        val sent = capturePayload("openai_realtime", "gpt-5.4", ReasoningEffort.LOW)
+
+        assertEquals("low", sent["reasoning_effort"]?.jsonPrimitive?.content)
+        assertFalse("temperature" in sent)
+        assertFalse("reasoning" in sent)
+    }
+
+    @Test
+    fun autoEffortOmitsReasoningFieldAndKeepsTemperature() = runTest {
+        val sent = capturePayload("grok_voice", "grok-4.7", ReasoningEffort.AUTO)
+
+        assertFalse("reasoning_effort" in sent)
+        assertFalse("reasoning" in sent)
+        assertEquals(0.4, sent["temperature"]?.jsonPrimitive?.content?.toDoubleOrNull()!!, 1e-9)
+    }
+
+    @Test
+    fun unsupportedEffortIsOmittedAndKeepsTemperature() = runTest {
+        val sent = capturePayload("grok_voice", "grok-4.20-non-reasoning", ReasoningEffort.HIGH)
+
+        assertFalse("reasoning_effort" in sent)
+        assertFalse("reasoning" in sent)
+        assertEquals(0.4, sent["temperature"]?.jsonPrimitive?.content?.toDoubleOrNull()!!, 1e-9)
+    }
+
+    @Test
+    fun openRouterExplicitEffortSendsReasoningObjectAndOmitsTemperature() = runTest {
+        val sent = capturePayload("openrouter", "openai/gpt-5.4-mini", ReasoningEffort.MEDIUM)
+
+        val reasoning = sent["reasoning"]?.jsonObject
+        assertEquals("medium", reasoning?.get("effort")?.jsonPrimitive?.content)
+        assertEquals(true, reasoning?.get("exclude")?.jsonPrimitive?.content?.toBooleanStrictOrNull())
+        assertFalse("reasoning_effort" in sent)
+        assertFalse("temperature" in sent)
+    }
+
+    @Test
+    fun openRouterAutoEffortOmitsReasoningAndKeepsTemperature() = runTest {
+        val sent = capturePayload("openrouter", "openai/gpt-5.4-mini", ReasoningEffort.AUTO)
+
+        assertFalse("reasoning" in sent)
+        assertFalse("reasoning_effort" in sent)
+        assertEquals(0.4, sent["temperature"]?.jsonPrimitive?.content?.toDoubleOrNull()!!, 1e-9)
     }
 }

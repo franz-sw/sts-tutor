@@ -18,7 +18,12 @@ import org.koin.dsl.module
 val chatModule = module {
     single { ChatPromptBuilder() }
     single<SpeechToTextProvider> { OpenRouterSttProvider(httpClient = get<HttpClient>()) }
-    single<ChatAgentProvider> { OpenAiCompatibleChatAgentProvider(httpClient = get<HttpClient>()) }
+    single<ChatAgentProvider> {
+        OpenAiCompatibleChatAgentProvider(
+            httpClient = get<HttpClient>(),
+            catalogClient = getOrNull(),
+        )
+    }
     single<TextToSpeechProvider> { OpenRouterTtsProvider(httpClient = get<HttpClient>()) }
     single<ChatSessionRepository> { ChatSessionRepositoryImpl(dao = get()) }
     single {

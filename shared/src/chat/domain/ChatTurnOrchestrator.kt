@@ -213,6 +213,7 @@ class ChatTurnOrchestrator(
             userMessage = userText,
             model = settings.agentModelName,
             apiKey = agentApiKey,
+            reasoningEffort = settings.agentReasoningEffort,
         ).getOrElse { error ->
             return Result.failure(error)
         }

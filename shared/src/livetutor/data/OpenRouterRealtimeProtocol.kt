@@ -1,5 +1,6 @@
 package de.franzsw.ststutor.livetutor.data
 
+import de.franzsw.ststutor.core.domain.ReasoningEffort
 import de.franzsw.ststutor.livetutor.domain.AudioFormat
 import de.franzsw.ststutor.livetutor.domain.PcmEncoding
 import de.franzsw.ststutor.livetutor.domain.ToolDefinition
@@ -31,6 +32,12 @@ internal data class OpenRouterSessionConfig(
     val instructions: String,
     val audio: OpenRouterAudioConfig,
     val tools: List<OpenRouterToolDefinition> = emptyList(),
+    val reasoning: OpenRouterReasoningConfig? = null,
+)
+
+@Serializable
+internal data class OpenRouterReasoningConfig(
+    val effort: String,
 )
 
 @Serializable
@@ -134,8 +141,24 @@ internal fun buildOpenRouterSessionUpdateEvent(config: VoiceSessionConfig): Open
                 ),
             ),
             tools = config.tools.map { it.toOpenRouterTool() },
+            reasoning = config.reasoningEffort.toOpenRouterReasoningConfig(),
         ),
     )
+}
+
+/**
+ * OpenRouter Realtime only accepts the `"low"`/`"medium"`/`"high"` scale and
+ * rejects `"minimal"` verbatim, so efforts are clamped onto that scale:
+ * [ReasoningEffort.MINIMAL] clamps up to `"low"`, `High`/`XHigh` cap at
+ * `"high"`, and [ReasoningEffort.NONE] (no reasoning-off value exists on this
+ * scale) plus [ReasoningEffort.AUTO] omit the field so the server default
+ * applies. Off-scale values are never sent verbatim.
+ */
+internal fun ReasoningEffort.toOpenRouterReasoningConfig(): OpenRouterReasoningConfig? = when (this) {
+    ReasoningEffort.AUTO, ReasoningEffort.NONE -> null
+    ReasoningEffort.MINIMAL, ReasoningEffort.LOW -> OpenRouterReasoningConfig(effort = "low")
+    ReasoningEffort.MEDIUM -> OpenRouterReasoningConfig(effort = "medium")
+    ReasoningEffort.HIGH, ReasoningEffort.XHIGH -> OpenRouterReasoningConfig(effort = "high")
 }
 
 private fun ToolDefinition.toOpenRouterTool(): OpenRouterToolDefinition = OpenRouterToolDefinition(
