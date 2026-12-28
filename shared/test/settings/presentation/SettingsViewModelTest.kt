@@ -340,6 +340,15 @@ class SettingsViewModelTest {
         // to verify searched models remain selectable for their role.
         var extraSearchModels: List<ProviderModelOption> = emptyList()
 
+        // Cache-resolved efforts by model id, simulating the OpenRouter
+        // catalog cache for models absent from the built-in lists above.
+        var cachedReasoningEffortsByModel: Map<String, Set<ReasoningEffort>> = emptyMap()
+
+        override suspend fun supportedReasoningEfforts(
+            providerId: String,
+            modelId: String,
+        ): Set<ReasoningEffort> = cachedReasoningEffortsByModel[modelId].orEmpty()
+
         override suspend fun searchModels(
             providerId: String,
             role: ModelRole,
@@ -1232,6 +1241,39 @@ class SettingsViewModelTest {
         assertEquals(ReasoningEffort.LOW, viewModel.uiState.value.summarizationReasoningEffort)
         assertEquals(ReasoningEffort.LOW, repository.currentSettings().chatAgentReasoningEffort)
         assertEquals(ReasoningEffort.LOW, repository.currentSettings().summarizationReasoningEffort)
+    }
+
+    @Test
+    fun searchedModelReasoningEffortsSurviveRestartViaCatalogCache() = runTest {
+        val searchedModel = "anthropic/claude-sonnet-5.6"
+        val cachedEfforts = setOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH)
+        val initial = AppSettings(
+            summarizationModelName = searchedModel,
+            chatAgentModelName = searchedModel,
+        )
+
+        // Fresh ViewModel (restart): the model is in no local list, so support
+        // must come from the cache-aware resolver, not selection-time state.
+        val catalog = FakeProviderCatalog().apply {
+            cachedReasoningEffortsByModel = mapOf(searchedModel to cachedEfforts)
+        }
+        val viewModel = SettingsViewModel(FakeSettingsRepository(initial), catalog)
+
+        val state = viewModel.uiState.value
+        assertEquals(cachedEfforts, state.summarizationSupportedReasoningEfforts)
+        assertEquals(cachedEfforts, state.chatAgentSupportedReasoningEfforts)
+
+        viewModel.onAction(SettingsAction.OpenSummarizationReasoningEffortPicker)
+        assertTrue(viewModel.uiState.value.showSummarizationReasoningEffortPicker)
+        viewModel.onAction(SettingsAction.SelectSummarizationReasoningEffort(ReasoningEffort.MEDIUM))
+        assertEquals(ReasoningEffort.MEDIUM, viewModel.uiState.value.summarizationReasoningEffort)
+
+        // Same persisted model with an empty cache stays unsupported.
+        val uncachedViewModel = SettingsViewModel(FakeSettingsRepository(initial), FakeProviderCatalog())
+        val uncachedState = uncachedViewModel.uiState.value
+        assertTrue(uncachedState.summarizationSupportedReasoningEfforts.isEmpty())
+        uncachedViewModel.onAction(SettingsAction.OpenSummarizationReasoningEffortPicker)
+        assertFalse(uncachedViewModel.uiState.value.showSummarizationReasoningEffortPicker)
     }
 
     @Test

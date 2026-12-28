@@ -439,6 +439,56 @@ class RegistryProviderCatalogTest {
     }
 
     @Test
+    fun supportedReasoningEffortsPrefersOpenRouterCacheThenBuiltIn() = runTest {
+        fun cachedEntry(
+            id: String,
+            supportedEfforts: List<String> = emptyList(),
+        ) = de.franzsw.ststutor.core.pricing.OpenRouterCatalogEntry(
+            id = id,
+            name = id,
+            reasoningSupportedEfforts = supportedEfforts,
+        )
+
+        val cache = InMemoryOpenRouterModelCache(
+            initialEntries = listOf(
+                cachedEntry("anthropic/claude-sonnet-5.6", listOf("max", "xhigh", "high", "low")),
+                cachedEntry("x-ai/grok-4.7", listOf("high")),
+                cachedEntry("openai/gpt-5.4-mini"),
+            ),
+        )
+        val catalog = RegistryProviderCatalog(
+            providerRegistry = DefaultProviderRegistry(listOf(grokStub(), openRouterStub())),
+            openRouterCatalogClient = OpenRouterModelCatalogClient(
+                HttpClient(MockEngine { respond("") }),
+                cache,
+            ),
+        )
+
+        // Searched model absent from the built-in table: catalog wins, "max" dropped.
+        assertEquals(
+            setOf(ReasoningEffort.LOW, ReasoningEffort.HIGH, ReasoningEffort.XHIGH),
+            catalog.supportedReasoningEfforts("openrouter", "anthropic/claude-sonnet-5.6"),
+        )
+        // Cached subset for a built-in model wins over the built-in set (runtime parity).
+        assertEquals(
+            setOf(ReasoningEffort.HIGH),
+            catalog.supportedReasoningEfforts("openrouter", "x-ai/grok-4.7"),
+        )
+        // Cached entry without efforts falls through to the built-in table.
+        assertEquals(
+            BuiltInReasoningSupport.supportedEfforts("gpt-5.4-mini"),
+            catalog.supportedReasoningEfforts("openrouter", "openai/gpt-5.4-mini"),
+        )
+        // Non-OpenRouter providers never consult the cache.
+        assertEquals(
+            BuiltInReasoningSupport.supportedEfforts("grok-4.7"),
+            catalog.supportedReasoningEfforts("grok_voice", "grok-4.7"),
+        )
+        // Unknown models stay unsupported.
+        assertTrue(catalog.supportedReasoningEfforts("openrouter", "some/unknown-model").isEmpty())
+    }
+
+    @Test
     fun directTextSearchExcludesNonChatModelIds() = runTest {
         val engine = MockEngine {
             respond(

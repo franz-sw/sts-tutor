@@ -61,6 +61,16 @@ interface ProviderCatalog {
             ModelRole.CHAT_AGENT -> chatAgentModelsForProvider(providerId)
         }
 
+    /**
+     * Reasoning efforts for [modelId] on [providerId], resolving OpenRouter
+     * cached catalog metadata first and the built-in table second (mirrors the
+     * runtime precedence). Empty means unsupported.
+     */
+    suspend fun supportedReasoningEfforts(
+        providerId: String,
+        modelId: String,
+    ): Set<ReasoningEffort> = emptySet()
+
     suspend fun searchModels(
         providerId: String,
         role: ModelRole,

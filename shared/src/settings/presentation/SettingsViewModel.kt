@@ -112,11 +112,21 @@ class SettingsViewModel(
                         ?: settings.summarizationModelName
                 }
                 val fellBack = providerFellBack || voiceModelUnsupported
+                // Cache-aware resolution (OpenRouter cache, then built-in)
+                // first, local list second; null when neither offers support
+                // so the selection-time snapshot below can still apply.
                 val stsSupportedReasoningEfforts =
-                    models.firstOrNull { it.id == effectiveModelName }?.supportedReasoningEfforts
+                    providerCatalog.supportedReasoningEfforts(effectiveProviderId, effectiveModelName)
+                        .takeIf { it.isNotEmpty() }
+                        ?: models.firstOrNull { it.id == effectiveModelName }
+                            ?.supportedReasoningEfforts?.takeIf { it.isNotEmpty() }
                 val summarizationSupportedReasoningEfforts =
-                    summarizationModels.firstOrNull { it.id == effectiveSummarizationModelName }
-                        ?.supportedReasoningEfforts
+                    providerCatalog.supportedReasoningEfforts(
+                        effectiveProviderId,
+                        effectiveSummarizationModelName,
+                    ).takeIf { it.isNotEmpty() }
+                        ?: summarizationModels.firstOrNull { it.id == effectiveSummarizationModelName }
+                            ?.supportedReasoningEfforts?.takeIf { it.isNotEmpty() }
 
                 val chatSttProviders = providerCatalog.availableChatSttProviders()
                 val chatSttModels = mergeCustomModels(
@@ -162,8 +172,12 @@ class SettingsViewModel(
                         ?: settings.chatAgentModelName
                 }
                 val chatAgentSupportedReasoningEfforts =
-                    chatAgentModels.firstOrNull { it.id == effectiveChatAgentModelName }
-                        ?.supportedReasoningEfforts
+                    providerCatalog.supportedReasoningEfforts(
+                        effectiveChatAgentProviderId,
+                        effectiveChatAgentModelName,
+                    ).takeIf { it.isNotEmpty() }
+                        ?: chatAgentModels.firstOrNull { it.id == effectiveChatAgentModelName }
+                            ?.supportedReasoningEfforts?.takeIf { it.isNotEmpty() }
 
                 _uiState.update { current ->
                     val targetChanged = current.isLoading || current.targetLanguage != settings.targetLanguage
@@ -220,8 +234,9 @@ class SettingsViewModel(
                         stsReasoningEffort = settings.stsReasoningEffort,
                         summarizationReasoningEffort = settings.summarizationReasoningEffort,
                         chatAgentReasoningEffort = settings.chatAgentReasoningEffort,
-                        // Null means the selected (searched/custom) model is not in the
-                        // local list; keep the snapshot taken at selection time.
+                        // Null means neither the cache/built-in resolver nor the
+                        // local list offers support for the selected model; keep
+                        // the snapshot taken at selection time if it is unchanged.
                         stsSupportedReasoningEfforts = stsSupportedReasoningEfforts
                             ?: if (current.modelName == effectiveModelName) {
                                 current.stsSupportedReasoningEfforts

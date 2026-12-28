@@ -113,6 +113,24 @@ class RegistryProviderCatalog(
     override fun defaultChatAgentModelNameForProvider(providerId: String): String? =
         defaultSummarizationModelNameForProvider(providerId)
 
+    /**
+     * Cache-aware reasoning support mirroring the runtime precedence:
+     * OpenRouter cached catalog metadata wins when present and non-empty,
+     * then the built-in table, then unsupported. Non-OpenRouter providers
+     * never consult the cache.
+     */
+    override suspend fun supportedReasoningEfforts(
+        providerId: String,
+        modelId: String,
+    ): Set<ReasoningEffort> {
+        if (providerId != OPENROUTER_PROVIDER_ID) {
+            return BuiltInReasoningSupport.supportedEfforts(modelId)
+        }
+        val cached = openRouterCatalogClient?.getCachedReasoningEfforts(modelId)
+        return cached?.takeIf { it.isNotEmpty() }
+            ?: BuiltInReasoningSupport.supportedEfforts(modelId)
+    }
+
     override suspend fun searchModels(
         providerId: String,
         role: ModelRole,
@@ -272,8 +290,12 @@ class RegistryProviderCatalog(
      * unsupported (custom/unknown models).
      */
     private fun reasoningSupportFor(entry: OpenRouterCatalogEntry): Pair<Set<ReasoningEffort>, Boolean> {
-        if (entry.reasoningSupportedEfforts.isNotEmpty()) {
-            return entry.resolvedReasoningEfforts() to entry.reasoningMandatory
+        // Same precedence as supportedReasoningEfforts and the runtime: a
+        // non-empty catalog resolution wins; an empty one (no list, or only
+        // dropped levels such as "max") falls through to the built-in table.
+        val resolved = entry.resolvedReasoningEfforts()
+        if (resolved.isNotEmpty()) {
+            return resolved to entry.reasoningMandatory
         }
         val builtIn = BuiltInReasoningSupport.supportedEfforts(entry.id)
         return builtIn to (builtIn.isNotEmpty() && ReasoningEffort.NONE !in builtIn)
