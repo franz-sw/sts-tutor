@@ -1,0 +1,51 @@
+{
+  "coverage": {
+    "V3": {
+      "detail": [],
+      "verdict": "pass"
+    }
+  },
+  "steps": {
+    "turn/ktlint": {
+      "contracts": {
+        "B1": {
+          "detail": [],
+          "verdict": "pass"
+        },
+        "B2": {
+          "detail": [
+            "one empty line added at the top of shared/src/chat/data/OpenAiCompatibleChatAgentProvider.kt brought its baselined findings back"
+          ],
+          "verdict": "fail"
+        },
+        "F1": {
+          "detail": [
+            "no `fix` at this gate"
+          ],
+          "verdict": "skip"
+        },
+        "S1": {
+          "detail": [],
+          "verdict": "pass"
+        },
+        "S2": {
+          "detail": [],
+          "verdict": "pass"
+        },
+        "S3": {
+          "detail": [],
+          "verdict": "pass"
+        },
+        "S4": {
+          "detail": [],
+          "verdict": "pass"
+        },
+        "S6": {
+          "detail": [],
+          "verdict": "pass"
+        }
+      },
+      "origin": "existing"
+    }
+  }
+}

@@ -86,3 +86,11 @@ Subagents run on much cheaper models (`openrouter/meta/muse-ember-1.1`), so dele
 - **`review`** (read-only): Reviewing diffs/files for KMP/Kotlin Toolchain rule violations, domain boundary leaks, Compose pitfalls, and missing tests before committing.
 - **`commit`** (git-only): Creating commits, pushing branches, and opening pull requests.
 - **Primary agent**: Handle complex architecture, non-trivial debugging, ambiguous design decisions, and integration/review of subagent work.
+
+## 7. PRISM Verification (ktlint)
+
+- Gates are defined in `.prism/prism.yml` (every key documented in `.prism/CONFIG.md`); engine in `.prism/verify/`, launcher `./prism` (`.\prism.cmd` on Windows).
+- OpenCode adapter `.opencode/plugins/prism/index.ts` runs the edit gate after file edits, the commit/push gate before an agent's `git commit`/`git push`, and the turn gate at session end. Manual equivalents: `.\prism.cmd run turn|commit|push`, `.\prism.cmd doctor`, `.\prism.cmd status`.
+- Linter is **ktlint 1.7.1 CLI** via `.prism/recipes/ktlint.sh` (pinned, SHA-checked jar auto-downloaded to `build/prism/ktlint/`; no Gradle plugin exists in this Amper project). Style lives in `.editorconfig` (`intellij_idea`). Pre-existing findings are baselined in `ktlint-baseline.xml` — a *new* finding still blocks.
+- Turn gate also runs `.\kotlin.bat check`; commit/push gates add `.\kotlin.bat test`.
+- Protected files (`.prism/**`, `prism`, `prism.cmd`, `.editorconfig`, `ktlint-baseline.xml`, `.opencode/plugins/prism/**`): the agent asks before editing them. Never loosen a gate to make a check pass — fix the code, or burn the baseline down (`.\prism.cmd baseline group`, then `promote`).

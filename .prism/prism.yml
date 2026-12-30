@@ -1,0 +1,75 @@
+# PRISM checks for this repository. See .prism/CONFIG.md for every key.
+# Amper/Kotlin Toolchain project: modules are the folders holding module.yaml
+# (androidApp, shared). ktlint runs via the pinned CLI wrapper in
+# .prism/recipes/ktlint.sh, because no Gradle ktlint plugin exists here.
+# No `harness:` key: the supported upstream harnesses do not include OpenCode,
+# so the local OpenCode plugin (.opencode/plugins/prism/) is the adapter and
+# calls the same gate scripts with canonical payloads. See INSTALL-RECORD.md.
+
+modules:
+  find: module.yaml
+  naming: path
+
+gates:
+  edit:                        # right after the agent edits a file
+    - name: ktlint
+      files: "**/*.{kt,kts}"
+      fix: sh .prism/recipes/ktlint.sh --format {file}
+      run: sh .prism/recipes/ktlint.sh {file}
+
+  turn:                        # before the agent hands its turn back
+    - name: ktlint
+      files: ["**/*.{kt,kts}", ".editorconfig", ".prism/recipes/ktlint.sh"]
+      run: sh .prism/recipes/ktlint.sh --baseline=ktlint-baseline.xml "shared/src/**/*.kt" "shared/src@android/**/*.kt" "shared/src@ios/**/*.kt" "androidApp/src/**/*.kt"
+      baseline:
+        record: sh .prism/recipes/ktlint.sh --baseline=ktlint-baseline.xml "shared/src/**/*.kt" "shared/src@android/**/*.kt" "shared/src@ios/**/*.kt" "androidApp/src/**/*.kt"; test -f ktlint-baseline.xml
+        files: ktlint-baseline.xml
+      proof:
+        file: shared/src/core/domain/PrismProof.kt
+        content: |
+          package de.franzsw.ststutor.core.domain
+
+          import kotlinx.coroutines.*
+
+          fun prismProof(): Int = listOf(1).size
+        expect: no-wildcard-imports
+        clean: |
+          package de.franzsw.ststutor.core.domain
+
+          fun prismProof(): Int = listOf(1).size
+    - name: check
+      files: ["**/*.{kt,kts}", "**/module.yaml", "project.yaml", "libs.versions.toml"]
+      run: ./kotlin.bat check
+
+  commit:                      # before a commit
+    - name: ktlint
+      files: ["**/*.{kt,kts}", ".editorconfig", ".prism/recipes/ktlint.sh"]
+      run: sh .prism/recipes/ktlint.sh --baseline=ktlint-baseline.xml "shared/src/**/*.kt" "shared/src@android/**/*.kt" "shared/src@ios/**/*.kt" "androidApp/src/**/*.kt"
+    - name: check
+      files: ["**/*.{kt,kts}", "**/module.yaml", "project.yaml", "libs.versions.toml"]
+      run: ./kotlin.bat check
+    - name: unit tests
+      files: ["**/*.{kt,kts}", "**/module.yaml", "project.yaml", "libs.versions.toml"]
+      run: ./kotlin.bat test
+
+  push:                        # before a push
+    - name: ktlint
+      files: ["**/*.{kt,kts}", ".editorconfig", ".prism/recipes/ktlint.sh"]
+      run: sh .prism/recipes/ktlint.sh --baseline=ktlint-baseline.xml "shared/src/**/*.kt" "shared/src@android/**/*.kt" "shared/src@ios/**/*.kt" "androidApp/src/**/*.kt"
+    - name: check
+      files: ["**/*.{kt,kts}", "**/module.yaml", "project.yaml", "libs.versions.toml"]
+      run: ./kotlin.bat check
+    - name: unit tests
+      files: ["**/*.{kt,kts}", "**/module.yaml", "project.yaml", "libs.versions.toml"]
+      run: ./kotlin.bat test
+
+baseBranch: master
+
+# The agent asks before it edits these, so it can't loosen a gate to make something pass.
+protect:
+  - ".prism/**"
+  - prism
+  - prism.cmd
+  - ".opencode/plugins/prism/**"
+  - ".editorconfig"
+  - "ktlint-baseline.xml"

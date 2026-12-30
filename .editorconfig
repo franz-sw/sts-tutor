@@ -1,0 +1,28 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+# ktlint follows the IntelliJ IDEA / Android Studio Kotlin style this codebase
+# is formatted in (4-space indent, 8-space continuation). The ktlint_official
+# style would flag ~3.3k wrapping findings on untouched files, and
+# android_studio requires trailing commas / a line-length limit everywhere.
+[*.{kt,kts}]
+indent_style = space
+indent_size = 4
+ij_continuation_indent_size = 8
+ktlint_code_style = intellij_idea
+
+# Rules that permanently conflict with this project's own conventions; the IDE
+# formatter owns layout, these three ktlint rules would only false-positive:
+# - function-naming: Compose @Composable functions are PascalCase by convention.
+# - function-signature: ktlint wants the body expression collapsed onto the
+#   signature line; Android Studio puts it on the next line.
+# - package-name: core/presentation/design_system is the documented package
+#   name (AGENTS.md), underscore included.
+ktlint_standard_function-naming = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_package-name = disabled

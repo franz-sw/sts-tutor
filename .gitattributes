@@ -1,0 +1,3 @@
+# PRISM executes shell scripts; CRLF would break their shebangs on Windows.
+prism text eol=lf
+.prism/** text eol=lf

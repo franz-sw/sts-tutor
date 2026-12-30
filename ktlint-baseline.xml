@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="shared/src/chat/data/OpenAiCompatibleChatAgentProvider.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/chat/data/OpenRouterSttProvider.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/chat/data/OpenRouterTtsProvider.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/chat/presentation/ChatScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/chat/presentation/ChatViewModel.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/core/di/AppModule.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/components/AppActionButtons.kt">
+        <error line="34" column="24" source="standard:trailing-comma-on-declaration-site" />
+        <error line="41" column="63" source="standard:trailing-comma-on-call-site" />
+        <error line="44" column="39" source="standard:trailing-comma-on-call-site" />
+        <error line="51" column="48" source="standard:trailing-comma-on-call-site" />
+        <error line="57" column="64" source="standard:trailing-comma-on-call-site" />
+        <error line="63" column="47" source="standard:trailing-comma-on-call-site" />
+        <error line="77" column="24" source="standard:trailing-comma-on-declaration-site" />
+        <error line="93" column="32" source="standard:trailing-comma-on-call-site" />
+        <error line="96" column="39" source="standard:trailing-comma-on-call-site" />
+        <error line="103" column="48" source="standard:trailing-comma-on-call-site" />
+        <error line="109" column="67" source="standard:trailing-comma-on-call-site" />
+        <error line="115" column="69" source="standard:trailing-comma-on-call-site" />
+        <error line="119" column="51" source="standard:trailing-comma-on-call-site" />
+        <error line="125" column="54" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/components/CustomElevatedCard.kt">
+        <error line="22" column="32" source="standard:trailing-comma-on-call-site" />
+        <error line="26" column="59" source="standard:trailing-comma-on-call-site" />
+        <error line="28" column="50" source="standard:trailing-comma-on-declaration-site" />
+        <error line="35" column="24" source="standard:trailing-comma-on-call-site" />
+        <error line="47" column="33" source="standard:trailing-comma-on-call-site" />
+        <error line="52" column="50" source="standard:trailing-comma-on-declaration-site" />
+        <error line="64" column="1" source="standard:final-newline" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/components/DefaultClickableItem.kt">
+        <error line="4" column="1" source="standard:no-wildcard-imports" />
+        <error line="5" column="1" source="standard:no-wildcard-imports" />
+        <error line="34" column="32" source="standard:trailing-comma-on-call-site" />
+        <error line="40" column="1" source="standard:indent" />
+        <error line="41" column="79" source="standard:trailing-comma-on-call-site" />
+        <error line="50" column="49" source="standard:trailing-comma-on-call-site" />
+        <error line="57" column="50" source="standard:trailing-comma-on-call-site" />
+        <error line="71" column="1" source="standard:final-newline" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/components/DefaultLoadingScreen.kt">
+        <error line="12" column="34" source="standard:trailing-comma-on-declaration-site" />
+        <error line="17" column="27" source="standard:trailing-comma-on-call-site" />
+        <error line="21" column="1" source="standard:final-newline" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/components/HintCard.kt">
+        <error line="43" column="50" source="standard:trailing-comma-on-declaration-site" />
+        <error line="51" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="55" column="47" source="standard:trailing-comma-on-call-site" />
+        <error line="63" column="45" source="standard:trailing-comma-on-call-site" />
+        <error line="104" column="50" source="standard:trailing-comma-on-declaration-site" />
+        <error line="112" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="116" column="47" source="standard:trailing-comma-on-call-site" />
+        <error line="124" column="45" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/components/LCHeadline.kt">
+        <error line="26" column="38" source="standard:trailing-comma-on-call-site" />
+        <error line="31" column="47" source="standard:trailing-comma-on-call-site" />
+        <error line="36" column="58" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/icons/GraphicEqOutlined.kt">
+        <error line="52" column="13" source="standard:backing-property-naming" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/theme/AppTheme.kt">
+        <error line="10" column="36" source="standard:trailing-comma-on-declaration-site" />
+        <error line="12" column="1" source="standard:no-empty-first-line-in-method-block" />
+        <error line="18" column="26" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="shared/src/core/presentation/design_system/theme/Style.kt">
+        <error line="3" column="1" source="standard:no-wildcard-imports" />
+        <error line="26" column="31" source="standard:trailing-comma-on-call-site" />
+        <error line="27" column="6" source="standard:trailing-comma-on-call-site" />
+        <error line="65" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="shared/src/core/presentation/platform/ToastManager.kt">
+        <error line="31" column="14" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="shared/src/core/presentation/util/UiText.kt">
+        <error line="17" column="28" source="standard:function-expression-body" />
+        <error line="25" column="46" source="standard:function-expression-body" />
+    </file>
+    <file name="shared/src/core/pricing/OpenRouterModelCatalogClient.kt">
+        <error line="55" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="121" column="14" source="standard:wrapping" />
+        <error line="123" column="59" source="standard:wrapping" />
+    </file>
+    <file name="shared/src/livetutor/domain/ProviderRegistry.kt">
+        <error line="24" column="64" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="shared/src/livetutor/presentation/LiveTutorScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="179" column="1" source="standard:indent" />
+        <error line="181" column="1" source="standard:indent" />
+        <error line="183" column="1" source="standard:indent" />
+        <error line="185" column="1" source="standard:indent" />
+        <error line="186" column="1" source="standard:indent" />
+        <error line="187" column="1" source="standard:indent" />
+        <error line="188" column="1" source="standard:indent" />
+        <error line="189" column="1" source="standard:indent" />
+        <error line="190" column="1" source="standard:indent" />
+        <error line="192" column="1" source="standard:indent" />
+        <error line="193" column="1" source="standard:indent" />
+        <error line="194" column="1" source="standard:indent" />
+        <error line="195" column="1" source="standard:indent" />
+        <error line="197" column="1" source="standard:indent" />
+        <error line="199" column="1" source="standard:indent" />
+        <error line="200" column="1" source="standard:indent" />
+        <error line="202" column="1" source="standard:indent" />
+        <error line="203" column="1" source="standard:indent" />
+        <error line="205" column="1" source="standard:indent" />
+        <error line="206" column="1" source="standard:indent" />
+        <error line="207" column="1" source="standard:indent" />
+        <error line="208" column="1" source="standard:indent" />
+        <error line="209" column="1" source="standard:indent" />
+        <error line="210" column="1" source="standard:indent" />
+        <error line="211" column="1" source="standard:indent" />
+        <error line="212" column="1" source="standard:indent" />
+        <error line="213" column="1" source="standard:indent" />
+        <error line="214" column="1" source="standard:indent" />
+        <error line="215" column="1" source="standard:indent" />
+        <error line="216" column="1" source="standard:indent" />
+        <error line="217" column="1" source="standard:indent" />
+        <error line="218" column="1" source="standard:indent" />
+        <error line="219" column="1" source="standard:indent" />
+        <error line="220" column="1" source="standard:indent" />
+        <error line="221" column="1" source="standard:indent" />
+        <error line="222" column="1" source="standard:indent" />
+        <error line="223" column="1" source="standard:indent" />
+        <error line="224" column="1" source="standard:indent" />
+        <error line="225" column="1" source="standard:indent" />
+        <error line="226" column="1" source="standard:indent" />
+        <error line="227" column="1" source="standard:indent" />
+        <error line="228" column="1" source="standard:indent" />
+        <error line="229" column="1" source="standard:indent" />
+        <error line="230" column="1" source="standard:indent" />
+        <error line="231" column="1" source="standard:indent" />
+        <error line="232" column="1" source="standard:indent" />
+        <error line="233" column="1" source="standard:indent" />
+        <error line="234" column="1" source="standard:indent" />
+        <error line="235" column="1" source="standard:indent" />
+        <error line="236" column="1" source="standard:indent" />
+        <error line="237" column="1" source="standard:indent" />
+        <error line="238" column="1" source="standard:indent" />
+        <error line="239" column="1" source="standard:indent" />
+        <error line="240" column="1" source="standard:indent" />
+        <error line="241" column="1" source="standard:indent" />
+        <error line="242" column="1" source="standard:indent" />
+        <error line="243" column="1" source="standard:indent" />
+        <error line="244" column="1" source="standard:indent" />
+        <error line="245" column="1" source="standard:indent" />
+        <error line="246" column="1" source="standard:indent" />
+        <error line="247" column="1" source="standard:indent" />
+        <error line="248" column="1" source="standard:indent" />
+        <error line="249" column="1" source="standard:indent" />
+        <error line="250" column="1" source="standard:indent" />
+    </file>
+    <file name="shared/src/settings/presentation/SettingsSetupScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="shared/src/settings/presentation/SettingsViewModel.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="106" column="39" source="standard:wrapping" />
+        <error line="110" column="27" source="standard:wrapping" />
+        <error line="166" column="48" source="standard:wrapping" />
+        <error line="170" column="27" source="standard:wrapping" />
+        <error line="186" column="26" source="standard:wrapping" />
+        <error line="187" column="97" source="standard:wrapping" />
+        <error line="189" column="26" source="standard:wrapping" />
+        <error line="190" column="105" source="standard:wrapping" />
+        <error line="192" column="26" source="standard:wrapping" />
+        <error line="193" column="103" source="standard:wrapping" />
+    </file>
+    <file name="shared/src@android/livetutor/data/AndroidAudioController.kt">
+        <error line="122" column="29" source="standard:trailing-comma-on-call-site" />
+        <error line="129" column="29" source="standard:trailing-comma-on-call-site" />
+        <error line="211" column="15" source="standard:statement-wrapping" />
+        <error line="211" column="39" source="standard:statement-wrapping" />
+        <error line="212" column="15" source="standard:statement-wrapping" />
+        <error line="212" column="38" source="standard:statement-wrapping" />
+        <error line="219" column="15" source="standard:statement-wrapping" />
+        <error line="219" column="42" source="standard:statement-wrapping" />
+        <error line="229" column="19" source="standard:statement-wrapping" />
+        <error line="229" column="45" source="standard:statement-wrapping" />
+    </file>
+    <file name="shared/src@android/settings/presentation/AppVersion.android.kt">
+        <error line="14" column="57" source="standard:function-expression-body" />
+    </file>
+</baseline>
